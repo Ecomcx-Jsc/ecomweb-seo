@@ -1,6 +1,7 @@
 // File ở gốc website do plugin phục vụ (khai báo trong plugin.json → frontend.routes).
-import { getPosts, pluginFetch, type Post, type Site } from "@ecomcx/ecomweb-theme-sdk";
+import { applyFilters, cmsFetch, getPosts, pluginFetch, type Post, type Site } from "@ecomcx/ecomweb-theme-sdk";
 import { seoSettings } from "./lib/page";
+import { on } from "./lib/settings";
 import type { PostSeo } from "./lib/settings";
 import { extract, stripTags, youtubeEmbed, youtubeThumb } from "./lib/text";
 import { words } from "./lib/words";
@@ -94,3 +95,62 @@ export async function indexNowKey(_req: Request, { site }: { site: Site }) {
   try { return text((await pluginFetch<{ key: string }>("ecomcx-seo", "/indexnow/key", { noStore: true })).key); }
   catch { return notFound(); }
 }
+
+// ------------------------------------------------------------------ sitemap_index.xml (bảng dễ đọc như Rank Math)
+
+const STYLE_PI = '<?xml-stylesheet type="text/xsl" href="/sitemap.xsl"?>\n';
+
+/** Sitemap chính kèm stylesheet. Dữ liệu lấy từ /sitemap của máy chủ (đã lọc noindex, thêm ảnh bởi plugin). */
+export async function sitemapMain(_req: Request, { site }: { site: Site }) {
+  if (!on(seoSettings(site), "sitemap")) return notFound();
+  const base = site.url.replace(/\/$/, "");
+  type Row = { loc: string; lastmod?: string | null; type: string; alternates?: Record<string, string>; images?: string[]; priority?: number | null; changeFrequency?: string | null };
+  const rows = await cmsFetch<Row[]>("/sitemap", { tags: ["posts"] }).catch(() => [] as Row[]);
+  const list = await applyFilters("sitemap.entries", [
+    { url: base + "/", changeFrequency: "daily", priority: 1 } as any,
+    ...rows.map((u) => ({
+      url: base + u.loc, lastModified: u.lastmod ?? undefined,
+      priority: u.priority ?? (u.type === "page" ? 0.8 : u.type === "post" ? 0.7 : 0.5), changeFrequency: u.changeFrequency ?? undefined,
+      images: u.images?.map((i) => abs(base, i)),
+      alternates: Object.keys(u.alternates ?? {}).length > 1 ? { languages: Object.fromEntries(Object.entries(u.alternates!).map(([l, p]) => [l, base + p])) } : undefined,
+    })),
+  ], { site }, site);
+  const body = list.map((e: any) => {
+    const lm = e.lastModified ? new Date(e.lastModified).toISOString() : "";
+    const alts = Object.entries(e.alternates?.languages ?? {}).map(([l, h]) => `<xhtml:link rel="alternate" hreflang="${xmlEscape(l)}" href="${xmlEscape(String(h))}"/>`).join("");
+    const imgs = (e.images ?? []).map((i: string) => `<image:image><image:loc>${xmlEscape(i)}</image:loc></image:image>`).join("");
+    return `<url><loc>${xmlEscape(e.url)}</loc>${lm ? `<lastmod>${lm}</lastmod>` : ""}${e.changeFrequency ? `<changefreq>${e.changeFrequency}</changefreq>` : ""}${e.priority != null ? `<priority>${e.priority}</priority>` : ""}${alts}${imgs}</url>`;
+  }).join("");
+  return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n${STYLE_PI}<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">${body}</urlset>`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=300" } });
+}
+
+/** Stylesheet hiển thị sitemap thành bảng (URL, ảnh, ngôn ngữ, ưu tiên, cập nhật); chỉ ảnh hưởng khi mở bằng trình duyệt. */
+export async function sitemapXsl() {
+  return new Response(XSL, { headers: { "content-type": "text/xsl; charset=utf-8", "cache-control": "public, max-age=3600" } });
+}
+
+const XSL = `<?xml version="1.0" encoding="UTF-8"?>
+<xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform" xmlns:s="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+<xsl:output method="html" encoding="UTF-8" indent="yes"/>
+<xsl:template match="/">
+<html lang="vi"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="robots" content="noindex,follow"/><title>Sitemap</title>
+<style>
+body{margin:0;font:14px/1.5 system-ui,sans-serif;color:#1f2933;background:#f5f7f9}
+header{background:#1a597b;color:#fff;padding:24px 32px}h1{margin:0 0 4px;font-size:22px}header p{margin:0;opacity:.85}
+main{padding:24px 32px}input{width:100%;max-width:360px;padding:8px 12px;border:1px solid #cbd2d9;border-radius:6px;margin-bottom:16px;font:inherit}
+table{width:100%;border-collapse:collapse;background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+th,td{padding:10px 14px;text-align:left;border-bottom:1px solid #e4e7eb;vertical-align:top}th{background:#eef2f5;font-weight:600;white-space:nowrap}
+tr:hover td{background:#f9fbfc}a{color:#1a597b;text-decoration:none;word-break:break-all}a:hover{color:#f26251;text-decoration:underline}
+.n{text-align:right;white-space:nowrap}.t{white-space:nowrap;color:#52606d}
+</style></head><body>
+<header><h1>Sitemap</h1><p>Tổng cộng <strong><xsl:value-of select="count(s:urlset/s:url)"/></strong> URL</p></header>
+<main><input type="search" placeholder="Lọc URL…" oninput="var v=this.value.toLowerCase();document.querySelectorAll('tbody tr').forEach(function(r){r.style.display=r.textContent.toLowerCase().indexOf(v)<0?'none':''})"/>
+<table><thead><tr><th>#</th><th>URL</th><th class="n">Ảnh</th><th class="n">Ngôn ngữ</th><th>Ưu tiên</th><th>Cập nhật</th></tr></thead><tbody>
+<xsl:for-each select="s:urlset/s:url"><tr>
+<td class="t"><xsl:value-of select="position()"/></td>
+<td><a href="{s:loc}"><xsl:value-of select="s:loc"/></a></td>
+<td class="n"><xsl:value-of select="count(image:image)"/></td>
+<td class="n"><xsl:value-of select="count(xhtml:link)"/></td>
+<td class="t"><xsl:value-of select="s:priority"/></td>
+<td class="t"><xsl:value-of select="substring(s:lastmod,1,10)"/><xsl:text> </xsl:text><xsl:value-of select="substring(s:lastmod,12,5)"/></td>
+</tr></xsl:for-each></tbody></table></main></body></html></xsl:template></xsl:stylesheet>`;

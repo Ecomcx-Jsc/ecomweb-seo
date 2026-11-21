@@ -265,8 +265,8 @@ function SearchConsolePanel() {
       <div className="ecx-flex" style={{ marginBottom: 12 }}>
         <span className="ecx-muted">{status.property}</span>
         <span className="ecx-spacer" />
-        <Select style={{ width: 160 }} value={String(days)} onChange={(e) => setDays(Number(e.target.value))}
-          options={[7, 28, 90, 180, 365].map((d) => ({ value: String(d), label: t("analysis.last_days", { d }) }))} />
+        <div style={{ width: 160, flexShrink: 0, maxWidth: "100%" }}><Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))}
+          options={[7, 28, 90, 180, 365].map((d) => ({ value: String(d), label: t("analysis.last_days", { d }) }))} /></div>
       </div>
       {error && <Hint tone="warn">{error.message}</Hint>}
       <Card title={t("analysis.search_performance")}>

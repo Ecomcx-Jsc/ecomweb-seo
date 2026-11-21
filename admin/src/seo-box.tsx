@@ -140,7 +140,7 @@ export function SeoBox(props: MetaBoxProps) {
   useEffect(() => {
     // Bài đã có: chờ nội dung tải xong mới chấm; bài mới chưa gõ nội dung vẫn chấm (tiêu đề, mô tả, đường dẫn)
     if (props.post.id && props.content === undefined) return;
-    const score = kw ? result.score : undefined;
+    const score = result.score;
     const sig = `${score}|${result.links.internal}|${result.links.external}`;
     if (sig === last.current) return;
     last.current = sig;
@@ -157,7 +157,7 @@ export function SeoBox(props: MetaBoxProps) {
   return (
     <div className="ecx-box">
       <div className="ecx-box-head">
-        <ScoreBadge score={kw ? result.score : null} size="lg" />
+        <ScoreBadge score={result.score} size="lg" />
         <div><strong>{kw ? t("seoBox.seo_score") : t("seoBox.no_focus_keyword_yet")}</strong><div className="ecx-muted">{t("seoBox.words_internal_links_external_links", { wordCount: result.wordCount, internal: result.links.internal, external: result.links.external })}</div></div>
       </div>
       <Tabs value={tab} onChange={setTab} items={[{ value: "general", label: t("common.general") }, { value: "advanced", label: t("seoBox.advanced") }, { value: "social", label: t("seoBox.social") }, { value: "schema", label: t("seoBox.schema") }]} />

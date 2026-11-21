@@ -24,12 +24,12 @@ function TemplateEditor({ value, onChange, onClose }: { value: SchemaTemplate; o
           <div className="ecx-grid" style={{ gap: 8 }}>
             {conds.map((c, i) => (
               <div key={i} className="ecx-flex" style={{ flexWrap: "nowrap" }}>
-                <Select style={{ width: 170 }} value={c.kind} onChange={(e) => setCond(i, { kind: e.target.value as any, value: undefined })}
-                  options={[{ value: "all", label: t("schema.all_posts") }, { value: "postType", label: t("common.content_types") }, { value: "term", label: t("schema.category") }]} />
-                {c.kind === "postType" && <Select style={{ flex: 1 }} value={String(c.value ?? "")} onChange={(e) => setCond(i, { ...c, value: e.target.value })}
-                  options={[{ value: "", label: "—" }, ...postTypes.map((p) => ({ value: p.name, label: p.label }))]} />}
-                {c.kind === "term" && <Select style={{ flex: 1 }} value={String(c.value ?? "")} onChange={(e) => setCond(i, { ...c, value: Number(e.target.value) })}
-                  options={[{ value: "", label: "—" }, ...(cats?.items ?? []).map((x) => ({ value: String(x.id), label: x.name }))]} />}
+                <div style={{ width: 170, flexShrink: 0, maxWidth: "100%" }}><Select value={c.kind} onChange={(e) => setCond(i, { kind: e.target.value as any, value: undefined })}
+                  options={[{ value: "all", label: t("schema.all_posts") }, { value: "postType", label: t("common.content_types") }, { value: "term", label: t("schema.category") }]} /></div>
+                {c.kind === "postType" && <div style={{ flex: 1, minWidth: 0 }}><Select value={String(c.value ?? "")} onChange={(e) => setCond(i, { ...c, value: e.target.value })}
+                  options={[{ value: "", label: "—" }, ...postTypes.map((p) => ({ value: p.name, label: p.label }))]} /></div>}
+                {c.kind === "term" && <div style={{ flex: 1, minWidth: 0 }}><Select value={String(c.value ?? "")} onChange={(e) => setCond(i, { ...c, value: Number(e.target.value) })}
+                  options={[{ value: "", label: "—" }, ...(cats?.items ?? []).map((x) => ({ value: String(x.id), label: x.name }))]} /></div>}
                 <Button size="sm" variant="ghost" onClick={() => setT({ ...schemaTemplate, conditions: conds.filter((_, j) => j !== i) })} aria-label={t("common.delete")}>{Icon.trash(14)}</Button>
               </div>
             ))}

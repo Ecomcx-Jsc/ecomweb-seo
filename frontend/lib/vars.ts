@@ -62,7 +62,8 @@ export function replaceVars(template: string | undefined | null, c: VarContext):
     sitedesc: c.site.tagline ?? "",
     sep: c.sep,
     title: c.post?.title ?? c.term?.name ?? "",
-    excerpt: c.post?.excerpt?.trim() || (c.post?.contentText ? autoText(c.post.contentText) : ""),
+    // Cả excerpt nhập tay lẫn tự lấy từ nội dung đều cắt ~155 ký tự (theo từ) để vừa mô tả Google
+    excerpt: autoText(c.post?.excerpt?.trim() || c.post?.contentText || ""),
     category: c.primaryCategory ?? c.post?.categories?.[0] ?? "",
     categories: (c.post?.categories ?? []).join(", "),
     tags: (c.post?.tags ?? []).join(", "),

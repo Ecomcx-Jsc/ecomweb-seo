@@ -48,8 +48,8 @@ export function RedirectModal({ rule, defaultType, onClose, onSaved }: { rule: P
           <div className="ecx-grid" style={{ gap: 8 }}>
             {sources.map((s, i) => (
               <div key={i} className="ecx-flex" style={{ flexWrap: "nowrap" }}>
-                <Input style={{ flex: 1 }} value={s.pattern} placeholder={s.comparison === "regex" ? "^/tin-tuc/(.*)$" : "/duong-dan-cu"} onChange={(e) => setSource(i, { pattern: e.target.value })} />
-                <Select style={{ width: 170 }} value={s.comparison} onChange={(e) => setSource(i, { comparison: e.target.value })} options={COMPARISONS.map((c) => ({ ...c, label: c.label }))} />
+                <div style={{ flex: 1, minWidth: 0 }}><Input value={s.pattern} placeholder={s.comparison === "regex" ? "^/tin-tuc/(.*)$" : "/duong-dan-cu"} onChange={(e) => setSource(i, { pattern: e.target.value })} /></div>
+                <div style={{ width: 170, flexShrink: 0, maxWidth: "100%" }}><Select value={s.comparison} onChange={(e) => setSource(i, { comparison: e.target.value })} options={COMPARISONS.map((c) => ({ ...c, label: c.label }))} /></div>
                 <Button size="sm" variant="ghost" disabled={sources.length === 1} onClick={() => setDraft({ ...draft, sources: sources.filter((_, j) => j !== i) })} aria-label={t("common.delete")}>{Icon.trash(14)}</Button>
               </div>
             ))}

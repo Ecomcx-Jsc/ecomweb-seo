@@ -1,5 +1,8 @@
 /* Ecomcx SEO — giao diện admin. Dùng biến màu của trang quản trị để hợp chế độ sáng/tối. */
-.ecx-grid { display: grid; gap: 12px; }
+/* minmax(0,1fr) + min-width:0: nội dung dài (URL, nhãn) không làm cột giãn → hết tràn ngang sidebar */
+.ecx-grid { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.ecx-grid > * { min-width: 0; }
+.ecx-box { min-width: 0; max-width: 100%; }
 .ecx-grid-2 { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 .ecx-grid-3 { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 .ecx-muted { color: var(--app-muted); font-size: 12.5px; }
@@ -158,3 +161,6 @@ button.ecx-chip:focus-visible { outline: 2px solid var(--app-accent); outline-of
 
 /* Thẻ thống kê bảng điều khiển: dàn đều một hàng trên màn rộng */
 .ecx-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+
+.ecx-wide { width: 100%; max-width: 1600px; margin: 0 auto; padding: 28px 32px; box-sizing: border-box; }
+@media (max-width: 640px) { .ecx-wide { padding: 24px 16px; } }

@@ -72,8 +72,8 @@ export function NotFoundPage() {
       )}
       <Card>
         <div className="ecx-flex" style={{ marginBottom: 12, flexWrap: "wrap" }}>
-          <Select style={{ width: 200 }} value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }}
-            options={[{ value: "recent", label: t("notfound.most_recent") }, { value: "hits", label: t("notfound.most_hits") }]} />
+          <div style={{ width: 200, flexShrink: 0, maxWidth: "100%" }}><Select value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }}
+            options={[{ value: "recent", label: t("notfound.most_recent") }, { value: "hits", label: t("notfound.most_hits") }]} /></div>
           <span className="ecx-spacer" />
           <Input style={{ width: 240 }} value={search} placeholder={t("notfound.search_url_or_referrer")} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { setQ(search); setPage(1); } }} />
         </div>

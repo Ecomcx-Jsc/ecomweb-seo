@@ -4,10 +4,10 @@ import { GoogleTags } from "./GoogleTags";
 import { Breadcrumbs, ContactInfo, Faq, HtmlSitemap, Toc } from "./components";
 import { ogLocale, pageSeo, seoSettings } from "./lib/page";
 import { buildGraph } from "./lib/schema";
-import type { SeoSettings } from "./lib/settings";
+import { on, type SeoSettings } from "./lib/settings";
 import { extract, wordCount } from "./lib/text";
 import { cleanSeparators } from "./lib/vars";
-import { indexNowKey, llmsTxt, newsSitemap, videoSitemap } from "./routes";
+import { indexNowKey, llmsTxt, newsSitemap, sitemapMain, sitemapXsl, videoSitemap } from "./routes";
 import "./ecx-seo.css";
 import { words } from "./lib/words";
 
@@ -205,9 +205,11 @@ function robotsTxt(content: string, { site }: { site: Site }) {
   if (!s) return content;
   const base = site.url.replace(/\/$/, "");
   let out = s.robotsTxt?.custom && s.robotsTxt.content?.trim() ? s.robotsTxt.content.trim() + "\n" : content;
-  const sitemaps = [`${base}/sitemap.xml`];
+  // sitemap_index.xml = bản có bảng dễ đọc của plugin; tắt module sitemap thì giữ /sitemap.xml của core
+  const sitemaps = [`${base}${on(s, "sitemap") ? "/sitemap_index.xml" : "/sitemap.xml"}`];
   if (s.modules?.newsSitemap) sitemaps.push(`${base}/news-sitemap.xml`);
   if (s.modules?.videoSitemap) sitemaps.push(`${base}/video-sitemap.xml`);
+  if (on(s, "sitemap")) out = out.replace(`Sitemap: ${base}/sitemap.xml\n`, "");
   for (const sm of sitemaps) if (!out.includes(sm)) out = out.trimEnd() + `\nSitemap: ${sm}\n`;
   return out;
 }
@@ -245,6 +247,8 @@ export default definePlugin({
     ecx_html_sitemap: HtmlSitemap,
   },
   routes: {
+    "/sitemap_index.xml": sitemapMain,
+    "/sitemap.xsl": sitemapXsl,
     "/news-sitemap.xml": newsSitemap,
     "/video-sitemap.xml": videoSitemap,
     "/llms.txt": llmsTxt,

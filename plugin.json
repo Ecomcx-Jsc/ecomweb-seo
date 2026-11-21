@@ -1,7 +1,7 @@
 {
   "name": "%plugin.name%",
   "slug": "ecomcx-seo",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "author": "Ecomcx",
   "description": "%plugin.description%",
   "ai": {
@@ -15,7 +15,7 @@
     "avoidWhen": [
       "another SEO plugin already outputs meta tags and JSON-LD (avoid duplicates)"
     ],
-    "provides": "shortcodes [ecx_breadcrumbs], [ecx_toc levels title], [ecx_faq], [ecx_contact_info show], [ecx_html_sitemap types limit]; document metadata + robots.txt filters; JSON-LD @graph in body.end; GA4/GTM in head; routes /news-sitemap.xml, /video-sitemap.xml, /llms.txt, /indexnow-key.txt; per-post SEO in extra.ecxSeo; admin SEO menu (dashboard, redirects, 404, analysis, Search Console, settings); AI skill seo-writing",
+    "provides": "shortcodes [ecx_breadcrumbs], [ecx_toc levels title], [ecx_faq], [ecx_contact_info show], [ecx_html_sitemap types limit]; document metadata + robots.txt filters; JSON-LD @graph in body.end; GA4/GTM in head; routes /sitemap_index.xml, /sitemap.xsl, /news-sitemap.xml, /video-sitemap.xml, /llms.txt, /indexnow-key.txt; per-post SEO in extra.ecxSeo; admin SEO menu (dashboard, redirects, 404, analysis, Search Console, settings); AI skill seo-writing",
     "notes": "Do not hand-write <title>, meta description or JSON-LD in themes or pages when this plugin is on: it outputs them. Themes should not print their own BreadcrumbList schema (the plugin handles breadcrumbs.schema).",
     "keywords": [
       "seo",
@@ -50,6 +50,8 @@
   "frontend": {
     "entry": "frontend/index.tsx",
     "routes": [
+      "/sitemap_index.xml",
+      "/sitemap.xsl",
       "/news-sitemap.xml",
       "/video-sitemap.xml",
       "/llms.txt",

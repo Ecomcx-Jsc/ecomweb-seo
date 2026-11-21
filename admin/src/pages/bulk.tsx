@@ -40,7 +40,7 @@ export function BulkPage() {
 
   // AI của core (cần quyền "ai", bật ở Cài đặt › AI): điền mô tả SEO từ nội dung bài; kết quả vào ô sửa, chỉ lưu khi bấm Lưu
   const ai = useAi();
-  const [aiRow, setAiRow] = useState<number | "all" | null>(null);
+  const [aiRow, setAiRow] = useState<string | null>(null); // "all" hoặc "<id>:<trường>" — mỗi nút tự quay, không kéo cả dòng
   async function aiField(r: Row, field: "title" | "description" | "keywords") {
     const post = await api.get<{ content?: unknown }>(`/admin/posts/${r.id}`);
     const text = `${r.title}\n\n${extract(post.content as any).text}`.slice(0, 6000);
@@ -48,23 +48,30 @@ export function BulkPage() {
     else edit(r.id, { [field]: (await ai.run(field === "title" ? "title" : "seo_description", text, SEO_AI)).trim().replace(/^["“]|["”]$/g, "") });
   }
   async function aiOne(r: Row, field: "title" | "description" | "keywords" = "description") {
-    setAiRow(r.id);
+    setAiRow(`${r.id}:${field}`);
     try { await aiField(r, field); } catch (e) { notify.error((e as Error).message); } finally { setAiRow(null); }
   }
   // Điền hàng loạt: gom thành MỘT changeset (core xem / áp dụng / hoàn tác được), không lưu từng dòng
-  const [review, setReview] = useState<{ id: number; items: Array<{ title: string; description: string }> } | null>(null);
+  const [review, setReview] = useState<{ id: number; items: Array<{ title: string; description: string; keywords: string }> } | null>(null);
   const [applying, setApplying] = useState(false);
   async function aiMissing() {
     setAiRow("all");
     const items: Array<{ kind: string; target: string; label: string; after: unknown }> = [];
-    const shown: Array<{ title: string; description: string }> = [];
+    const shown: Array<{ title: string; description: string; keywords: string }> = [];
     try {
-      for (const r of rows.filter((x) => !value(x).description).slice(0, 10)) {
+      // Bài thiếu mô tả HOẶC từ khoá chính: điền cả hai; từ khoá có trước để mô tả dùng được
+      for (const r of rows.filter((x) => !value(x).description || !value(x).keywords).slice(0, 10)) {
         const post = await api.get<{ content?: unknown }>(`/admin/posts/${r.id}`);
-        const description = (await ai.run("seo_description", `${r.title}\n\n${extract(post.content as any).text}`.slice(0, 6000), SEO_AI)).trim().replace(/^["“]|["”]$/g, "");
-        if (!description) continue;
-        items.push({ kind: "post.update", target: String(r.id), label: r.title || `#${r.id}`, after: { meta: { [META_KEY]: { ...seoOf(r), description } } } });
-        shown.push({ title: r.title || `#${r.id}`, description });
+        const text = `${r.title}\n\n${extract(post.content as any).text}`.slice(0, 6000);
+        const cur = value(r);
+        const seo = seoOf(r);
+        let keywords = "";
+        if (!cur.keywords) keywords = (await ai.ask("Suggest 3 to 5 SEO focus keywords for this page, in the page language. One line, comma separated, no numbering, no quotes. Most important first.", text)).trim().replace(/\n/g, ", ");
+        const kws = keywords ? [...new Set(keywords.split(",").map((x) => x.trim()).filter(Boolean))].slice(0, 5) : undefined;
+        const description = cur.description ? "" : (await ai.run("seo_description", text, SEO_AI)).trim().replace(/^["“]|["”]$/g, "");
+        if (!description && !kws) continue;
+        items.push({ kind: "post.update", target: String(r.id), label: r.title || `#${r.id}`, after: { meta: { [META_KEY]: { ...seo, ...(description ? { description } : {}), ...(kws ? { focusKeywords: kws } : {}) } } } });
+        shown.push({ title: r.title || `#${r.id}`, description, keywords: kws?.join(", ") ?? "" });
       }
       if (items.length) {
         const cs = await api.post<{ id: number }>("/admin/changesets", { title: t("bulk.ai_changeset_title"), source: "plugin:ecomcx-seo", items });
@@ -117,7 +124,7 @@ export function BulkPage() {
       {review && (
         <Card title={t("bulk.ai_review_title", { count: review.items.length })}>
           <ul style={{ margin: "0 0 12px", paddingLeft: 18 }}>
-            {review.items.map((x, i) => <li key={i}><strong>{x.title}</strong>: {x.description}</li>)}
+            {review.items.map((x, i) => <li key={i}><strong>{x.title}</strong>{x.keywords && <> — <em>{x.keywords}</em></>}{x.description && <>: {x.description}</>}</li>)}
           </ul>
           <div className="ecx-flex">
             <Button variant="primary" loading={applying} onClick={() => void decide(true)}>{t("bulk.ai_apply")}</Button>
@@ -127,16 +134,16 @@ export function BulkPage() {
       )}
       <Card>
         <div className="ecx-flex" style={{ marginBottom: 12, flexWrap: "wrap" }}>
-          <Select style={{ width: 160 }} value={type} onChange={(e) => { const v = e.target.value; guard(() => { setType(v); setPage(1); }); }}
-            options={postTypes.map((p) => ({ value: p.name, label: p.label }))} />
-          <Select style={{ width: 150 }} value={status} onChange={(e) => { const v = e.target.value; guard(() => { setStatus(v); setPage(1); }); }}
-            options={[{ value: "all", label: t("bulk.all_statuses") }, ...Object.entries(STATUS).map(([value, label]) => ({ value, label }))]} />
-          <Select style={{ width: 200 }} value={filter} onChange={(e) => setFilter(e.target.value)}
-            options={[{ value: "", label: t("bulk.all_posts") }, { value: "noDescription", label: t("bulk.no_seo_description") }, { value: "noKeyword", label: t("bulk.no_keyword_yet") }, { value: "low", label: t("bulk.score_below_50") }]} />
+          <div style={{ width: 160, maxWidth: "100%" }}><Select value={type} onChange={(e) => { const v = e.target.value; guard(() => { setType(v); setPage(1); }); }}
+            options={postTypes.map((p) => ({ value: p.name, label: p.label }))} /></div>
+          <div style={{ width: 150, maxWidth: "100%" }}><Select value={status} onChange={(e) => { const v = e.target.value; guard(() => { setStatus(v); setPage(1); }); }}
+            options={[{ value: "all", label: t("bulk.all_statuses") }, ...Object.entries(STATUS).map(([value, label]) => ({ value, label }))]} /></div>
+          <div style={{ width: 200, maxWidth: "100%" }}><Select value={filter} onChange={(e) => setFilter(e.target.value)}
+            options={[{ value: "", label: t("bulk.all_posts") }, { value: "noDescription", label: t("bulk.no_seo_description") }, { value: "noKeyword", label: t("bulk.no_keyword_yet") }, { value: "low", label: t("bulk.score_below_50") }]} /></div>
           <span className="ecx-spacer" />
           {ai.enabled && <Button icon={<AiIcon />} variant="secondary" loading={aiRow === "all"} onClick={() => void aiMissing()}>{t("bulk.ai_fill_missing")}</Button>}
-          <Input style={{ width: 220 }} value={search} placeholder={t("bulk.search_posts")} onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") guard(() => { setQ(search); setPage(1); }); }} />
+          <div style={{ width: 220, maxWidth: "100%" }}><Input value={search} placeholder={t("bulk.search_posts")} onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") guard(() => { setQ(search); setPage(1); }); }} /></div>
         </div>
         {!data ? <Loading /> : rows.length === 0 ? <EmptyState title={t("bulk.no_matching_posts")} /> : (
           <div style={{ overflowX: "auto" }}>
@@ -161,16 +168,16 @@ export function BulkPage() {
                       <td>
                         <Input value={v.title} placeholder={r.title} onChange={(e) => edit(r.id, { title: e.target.value })} />
                         <Counter value={v.title || r.title} min={30} max={60} />
-                        {ai.enabled && <Button icon={<AiIcon />} size="sm" variant="ghost" loading={aiRow === r.id} onClick={() => void aiOne(r, "title")}>{t("bulk.ai_fill")}</Button>}
+                        {ai.enabled && <Button icon={<AiIcon />} size="sm" variant="ghost" loading={aiRow === `${r.id}:title`} onClick={() => void aiOne(r, "title")}>{t("bulk.ai_fill")}</Button>}
                       </td>
                       <td>
                         <Textarea rows={2} value={v.description} onChange={(e) => edit(r.id, { description: e.target.value })} />
                         <Counter value={v.description ?? ""} min={120} max={160} />
-                        {ai.enabled && <Button icon={<AiIcon />} size="sm" variant="ghost" loading={aiRow === r.id} onClick={() => void aiOne(r)}>{t("bulk.ai_fill")}</Button>}
+                        {ai.enabled && <Button icon={<AiIcon />} size="sm" variant="ghost" loading={aiRow === `${r.id}:description`} onClick={() => void aiOne(r)}>{t("bulk.ai_fill")}</Button>}
                       </td>
                       <td>
                         <Input value={v.keywords} placeholder={t("bulk.comma_separated")} onChange={(e) => edit(r.id, { keywords: e.target.value })} />
-                        {ai.enabled && <Button icon={<AiIcon />} size="sm" variant="ghost" loading={aiRow === r.id} onClick={() => void aiOne(r, "keywords")}>{t("bulk.ai_fill")}</Button>}
+                        {ai.enabled && <Button icon={<AiIcon />} size="sm" variant="ghost" loading={aiRow === `${r.id}:keywords`} onClick={() => void aiOne(r, "keywords")}>{t("bulk.ai_fill")}</Button>}
                       </td>
                       <td><Checkbox checked={!!v.noindex} onChange={(c) => edit(r.id, { noindex: c })} /></td>
                     </tr>
