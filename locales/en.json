@@ -984,5 +984,8 @@
  "bulk.ai_applied": "SEO descriptions applied",
  "bulk.ai_rejected": "Proposal discarded",
  "plugin.name": "Ecomcx SEO",
- "plugin.description": "Complete SEO toolkit: title and meta templates, a per-post SEO panel with keyword scoring, JSON-LD schema, XML sitemaps (news, video), redirects, 404 monitoring, breadcrumbs, image SEO, IndexNow, Google Search Console and site and competitor analysis."
+ "plugin.description": "Complete SEO toolkit: title and meta templates, a per-post SEO panel with keyword scoring, JSON-LD schema, XML sitemaps (news, video), redirects, 404 monitoring, breadcrumbs, image SEO, IndexNow, Google Search Console and site and competitor analysis.",
+ "seoBox.slug": "Permalink (slug)",
+ "seoBox.slug_help": "The last part of the page address. Lowercase letters, numbers and hyphens only; changing the slug of a published post needs a 301 redirect from the old address.",
+ "seoBox.slug_placeholder": "example-post-title"
 }
