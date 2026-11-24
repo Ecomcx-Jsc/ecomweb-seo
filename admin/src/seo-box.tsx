@@ -128,7 +128,11 @@ export function SeoBox(props: MetaBoxProps) {
   const descTpl = seo.description || typeCfg.description || "%excerpt%";
   const title = replaceVars(titleTpl, vars);
   const description = replaceVars(descTpl, vars);
-  const url = (props.siteUrl ?? site.url) + (props.link ?? "");
+  // Bản xem trước theo slug đang sửa (chưa lưu): thay đoạn cuối của đường dẫn bằng slug hiện tại
+  const slugNow = props.post.slug ?? "";
+  const link0 = props.link ?? "";
+  const link = slugNow && link0 && link0 !== "/" ? link0.replace(/[^/]*(\/?)$/, `${slugNow}$1`) : link0;
+  const url = (props.siteUrl ?? site.url) + link;
 
   const result = useMemo(() => analyze({
     keyword: kw, title, description, slug: props.post.slug ?? "", content: props.content as any, siteUrl: props.siteUrl ?? site.url,
@@ -165,6 +169,11 @@ export function SeoBox(props: MetaBoxProps) {
         {tab === "general" && (
           <div className="ecx-grid" style={{ gap: 14 }}>
             <SerpPreview siteName={site.title} title={title} description={description} url={url} keyword={kw} />
+            {props.setSlug && (
+              <Field label={t("seoBox.slug")} help={t("seoBox.slug_help")}>
+                <Input value={props.post.slug ?? ""} placeholder={t("seoBox.slug_placeholder")} onChange={(e) => props.setSlug!(e.target.value)} />
+              </Field>
+            )}
             <Field label={t("common.seo_title")} help={<Counter value={title} min={30} max={60} />}>
               <TemplateInput value={seo.title ?? ""} placeholder={typeCfg.title} onChange={(v) => update({ title: v || undefined })} />
               {ai.enabled && <Button icon={<AiIcon />} size="sm" variant="ghost" loading={aiBusy === "title"} onClick={() => void aiFill("title")}>{t("seoBox.ai_generate")}</Button>}

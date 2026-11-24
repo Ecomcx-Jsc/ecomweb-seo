@@ -1,5 +1,5 @@
 import { useState, type ComponentType } from "react";
-import { AiIcon, Button, Field, Input, notify, registerDashboardWidget, registerEditorSidebar, registerMetaBox, registerPage, registerPostListColumn, registerTermMetaBox, type MetaBoxProps, type TermMetaBoxProps, useAi, useApi } from "@ecomcx/ecomweb-admin-sdk";
+import { AiIcon, Button, Field, Input, navigate, notify, registerDashboardWidget, registerEditorSidebar, registerMetaBox, registerPage, registerPostListColumn, registerTermMetaBox, type MetaBoxProps, type TermMetaBoxProps, useAi, useApi } from "@ecomcx/ecomweb-admin-sdk";
 import { META_KEY, type PostSeo } from "../../frontend/lib/settings";
 import { AnalysisPage } from "./pages/analysis";
 import { BulkPage } from "./pages/bulk";
@@ -104,7 +104,7 @@ function SeoWidget() {
       <div className="ecx-flex"><span className="ecx-muted" style={{ flex: 1 }}>{t("app.site_audit_score")}</span><ScoreBadge score={data.audit?.score ?? null} size="sm" /></div>
       <div className="ecx-flex"><span className="ecx-muted" style={{ flex: 1 }}>{t("app.good_poor_posts")}</span><strong>{p.good} / {p.bad}</strong></div>
       <div className="ecx-flex"><span className="ecx-muted" style={{ flex: 1 }}>{t("app.404_errors_7_days")}</span><strong>{data.notFound.lastWeek}</strong></div>
-      <a className="ecx-link" href="#/ecx-seo">{t("app.open_seo")} →</a>
+      <a className="ecx-link" href="/ecx-seo" onClick={(e) => { e.preventDefault(); navigate("/ecx-seo"); }}>{t("app.open_seo")} →</a>
     </div>
   );
 }

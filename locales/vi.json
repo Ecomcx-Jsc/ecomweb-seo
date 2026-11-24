@@ -984,5 +984,8 @@
  "bulk.ai_applied": "Đã áp dụng mô tả SEO",
  "bulk.ai_rejected": "Đã bỏ đề xuất",
  "plugin.name": "Ecomcx SEO",
- "plugin.description": "Tối ưu tìm kiếm toàn diện: tiêu đề & meta theo mẫu, chấm điểm nội dung theo từ khoá, schema JSON-LD, sitemap (thường, tin tức, video), chuyển hướng, theo dõi 404, breadcrumbs, SEO hình ảnh, IndexNow, Google Search Console, phân tích website và đối thủ."
+ "plugin.description": "Tối ưu tìm kiếm toàn diện: tiêu đề & meta theo mẫu, chấm điểm nội dung theo từ khoá, schema JSON-LD, sitemap (thường, tin tức, video), chuyển hướng, theo dõi 404, breadcrumbs, SEO hình ảnh, IndexNow, Google Search Console, phân tích website và đối thủ.",
+ "seoBox.slug": "Đường dẫn (slug)",
+ "seoBox.slug_help": "Phần cuối của địa chỉ trang. Chỉ chữ thường không dấu, số và dấu gạch ngang; đổi slug của bài đã đăng cần chuyển hướng 301 từ địa chỉ cũ.",
+ "seoBox.slug_placeholder": "vi-du-tieu-de-bai-viet"
 }
