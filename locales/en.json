@@ -1001,5 +1001,10 @@
  "plugin.description": "Complete SEO toolkit: title and meta templates, a per-post SEO panel with keyword scoring, JSON-LD schema, XML sitemaps (news, video), redirects, 404 monitoring, breadcrumbs, image SEO, IndexNow, Google Search Console and site and competitor analysis.",
  "seoBox.slug": "Permalink (slug)",
  "seoBox.slug_help": "The last part of the page address. Lowercase letters, numbers and hyphens only; changing the slug of a published post needs a 301 redirect from the old address.",
- "seoBox.slug_placeholder": "example-post-title"
+ "seoBox.slug_placeholder": "example-post-title",
+ "ui.section": "Section",
+ "titles.group_site": "General",
+ "titles.group_content_types": "Content types",
+ "titles.group_taxonomies": "Taxonomies",
+ "titles.group_other": "Other"
 }
