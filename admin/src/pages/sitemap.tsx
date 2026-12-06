@@ -1,12 +1,13 @@
-import { Card, Checkbox, Input, PageHeader, useApi } from "@ecomcx/ecomweb-admin-sdk";
-import { Hint, Icon, IdsInput, Loading, Row, SettingsShell, useContentTypes, useSeoSettings } from "../ui";
+import { Card, Checkbox, Input, PageHeader } from "@ecomcx/ecomweb-admin-sdk";
+import { Hint, Icon, IdsInput, Loading, Pending, Row, SettingsShell, useContentTypes, useSeoSettings } from "../ui";
 import { useHashTab } from "./titles";
 import { t } from "../i18n";
+import { useSeoQuery } from "../requests";
 
 export function SitemapPage() {
   const st = useSeoSettings();
   const { postTypes, taxonomies } = useContentTypes();
-  const { data: boot } = useApi<{ site: { url: string } }>("/admin/bootstrap");
+  const { data: boot } = useSeoQuery<{ site: { url: string } }>("/admin/bootstrap");
   const [tab, setTab] = useHashTab("general");
   const s = st.settings;
   const site = (boot?.site.url ?? "").replace(/\/$/, "");
@@ -24,7 +25,7 @@ export function SitemapPage() {
   return (
     <>
       <PageHeader title={t("sitemap.sitemap")} description={t("sitemap.a_list_of_urls_that")} />
-      {!s ? <Loading /> : (
+      {!s ? <Pending q={st.query} /> : (
         <SettingsShell tabs={tabs} tab={tab} onTab={setTab} dirty={st.dirty} saving={st.saving} onSave={st.save} onReset={st.reset}>
           {s.modules?.sitemap === false && <Hint tone="warn">{t("sitemap.the_sitemap_module_is_off")}</Hint>}
           <Card>

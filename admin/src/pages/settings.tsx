@@ -1,14 +1,16 @@
 import { useState } from "react";
-import { AiIcon, Badge, Button, Card, Checkbox, Input, PageHeader, Select, Table, Textarea, api, notify, useAi, useApi } from "@ecomcx/ecomweb-admin-sdk";
-import { Hint, Icon, LinesInput, Loading, Row, SettingsShell, API, useContentTypes, useSeoSettings } from "../ui";
+import { AiIcon, Badge, Button, Card, Checkbox, Input, PageHeader, Select, Table, Textarea, api, notify, useAi } from "@ecomcx/ecomweb-admin-sdk";
+import { Hint, Icon, LinesInput, Loading, Pending, Row, SettingsShell, API, useContentTypes, useSeoSettings } from "../ui";
 import { redirectOptions } from "./redirects";
 import { useHashTab } from "./titles";
 import { t } from "../i18n";
+import { useSeoQuery } from "../requests";
 
 const DEFAULT_ROBOTS = "User-agent: *\nAllow: /\nDisallow: /api/\n";
 
 function IndexNowPanel() {
-  const { data, reload } = useApi<{ key: string; keyLocation: string; siteUrl: string; history: Array<{ id: number; urls: string[]; status: number; message: string; source: string; createdAt: string }> }>(`${API}/indexnow`);
+  const indexNow = useSeoQuery<{ key: string; keyLocation: string; siteUrl: string; history: Array<{ id: number; urls: string[]; status: number; message: string; source: string; createdAt: string }> }>(`${API}/indexnow`);
+  const { data, reload } = indexNow;
   const [urls, setUrls] = useState("");
   const [busy, setBusy] = useState(false);
   async function submit() {
@@ -23,7 +25,7 @@ function IndexNowPanel() {
     if (!confirm(t("settings.generate_a_new_key_the"))) return;
     await api.post(`${API}/indexnow/regenerate`); reload();
   }
-  if (!data) return <Loading />;
+  if (!data) return <Pending q={indexNow} />;
   return (<>
     <Row label={t("settings.api_key")} help={t("settings.search_engines_read_the_key")}>
       <div className="ecx-flex"><code className="ecx-mono">{data.key}</code><Button size="sm" variant="ghost" onClick={regenerate}>{t("settings.generate_new_key")}</Button></div>
@@ -53,7 +55,7 @@ export function SettingsPage() {
   const s = st.settings;
   const ai = useAi();
   const [aiBusy, setAiBusy] = useState(false);
-  const { data: boot } = useApi<{ site: { title: string; tagline: string } }>("/admin/bootstrap");
+  const { data: boot } = useSeoQuery<{ site: { title: string; tagline: string } }>("/admin/bootstrap");
   const tabs = [
     { value: "links", label: t("settings.links") }, { value: "breadcrumbs", label: t("settings.breadcrumbs") }, { value: "images", label: t("settings.image_seo") },
     { value: "redirects", label: t("common.redirects") }, { value: "404", label: t("settings.404_monitor") }, { value: "webmaster", label: t("settings.site_verification") },
@@ -68,7 +70,7 @@ export function SettingsPage() {
   return (
     <>
       <PageHeader title={t("settings.seo_settings")} />
-      {!s ? <Loading /> : (
+      {!s ? <Pending q={st.query} /> : (
         <SettingsShell tabs={tabs} tab={tab} onTab={setTab} dirty={st.dirty} saving={st.saving} onSave={st.save} onReset={st.reset}>
           <Card>
             {tab === "links" && (<>

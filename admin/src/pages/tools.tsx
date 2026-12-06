@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import { Button, Card, PageHeader, api, notify, useApi } from "@ecomcx/ecomweb-admin-sdk";
+import { Button, Card, PageHeader, api, notify } from "@ecomcx/ecomweb-admin-sdk";
 import { API, Hint } from "../ui";
 import { t } from "../i18n";
+import { useSeoQuery } from "../requests";
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
@@ -13,8 +14,8 @@ function download(name: string, text: string) {
 export function ToolsPage() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState("");
-  const { data: legacy, reload: reloadLegacy } = useApi<{ count: number }>(`${API}/tools/legacy`);
-  const { data: legacyRedirects, reload: reloadRedirects } = useApi<{ count: number }>(`${API}/tools/legacy-redirects`);
+  const { data: legacy, reload: reloadLegacy } = useSeoQuery<{ count: number }>(`${API}/tools/legacy`);
+  const { data: legacyRedirects, reload: reloadRedirects } = useSeoQuery<{ count: number }>(`${API}/tools/legacy-redirects`);
 
   async function run(key: string, fn: () => Promise<void>) {
     setBusy(key);

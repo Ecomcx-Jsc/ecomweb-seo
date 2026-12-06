@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import { AiIcon, Button, Card, EmptyState, Input, PageHeader, Select, Tabs, api, notify, useAi, useApi } from "@ecomcx/ecomweb-admin-sdk";
-import { API, Hint, Icon, Loading, ScoreBadge, StatusIcon } from "../ui";
+import { AiIcon, Button, Card, EmptyState, Input, PageHeader, Select, Tabs, api, notify, useAi } from "@ecomcx/ecomweb-admin-sdk";
+import { API, Hint, Icon, Loading, Pending, ScoreBadge, StatusIcon } from "../ui";
 import { useHashTab } from "./titles";
 import { t } from "../i18n";
+import { useSeoQuery } from "../requests";
 
 type Status = "pass" | "warning" | "fail" | "info";
 interface AuditItem { id: string; group: string; title: string; status: Status; message: string; args?: string[] | null; items?: Array<{ postId: number; title: string; type?: string }> | null }
@@ -77,7 +78,8 @@ function Results({ items }: { items: AuditItem[] }) {
 }
 
 function SiteAudit() {
-  const { data, reload } = useApi<Audit | null>(`${API}/analysis/site`);
+  const audit = useSeoQuery<Audit | null>(`${API}/analysis/site`);
+  const { data, reload } = audit;
   const [busy, setBusy] = useState(false);
   async function run() {
     setBusy(true);
@@ -86,7 +88,7 @@ function SiteAudit() {
   }
   return (
     <Card title={t("analysis.full_site_audit")} actions={<Button variant="primary" loading={busy} onClick={run}>{data ? t("analysis.run_again") : t("analysis.start_audit")}</Button>}>
-      {data === undefined ? <Loading /> : !data ? (
+      {data === undefined ? <Pending q={audit} /> : !data ? (
         <EmptyState title={t("analysis.not_analyzed_yet")} description={t("analysis.checks_settings_content_homepage_robots")} />
       ) : (
         <>
@@ -243,17 +245,20 @@ function KeywordTracker({ days }: { days: number }) {
 }
 
 function SearchConsolePanel() {
-  const { data: status } = useApi<{ configured: boolean; error?: string; property?: string; clientEmail?: string }>(`${API}/analytics/status`);
+  const statusQuery = useSeoQuery<{ configured: boolean; error?: string; property?: string; clientEmail?: string }>(`${API}/analytics/status`);
+  const status = statusQuery.data;
   const [days, setDays] = useState(28);
   const [metric, setMetric] = useState<MetricKey>("clicks");
   const [dim, setDim] = useState<"page" | "query">("query");
   const ready = status?.configured;
-  const { data: summary, error } = useApi<{ totals: Totals; daily: Day[] }>(ready ? `${API}/analytics/summary?days=${days}` : null);
-  const { data: top } = useApi<{ rows: TopRow[] }>(ready ? `${API}/analytics/top?dim=${dim}&days=${days}&limit=50` : null);
+  const summaryQuery = useSeoQuery<{ totals: Totals; daily: Day[] }>(ready ? `${API}/analytics/summary?days=${days}` : null);
+  const summary = summaryQuery.data;
+  const topQuery = useSeoQuery<{ rows: TopRow[] }>(ready ? `${API}/analytics/top?dim=${dim}&days=${days}&limit=50` : null);
+  const top = topQuery.data;
   const totals = summary?.totals;
   const daily = useMemo(() => summary?.daily ?? [], [summary]);
 
-  if (!status) return <Loading />;
+  if (!status) return <Pending q={statusQuery} />;
   if (!ready) return (
     <Card title="Google Search Console">
       <EmptyState title={t("analysis.search_console_is_not_connected")} description={status.error ? status.error : t("analysis.paste_the_service_account_key")}
@@ -268,9 +273,9 @@ function SearchConsolePanel() {
         <div style={{ width: 160, flexShrink: 0, maxWidth: "100%" }}><Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))}
           options={[7, 28, 90, 180, 365].map((d) => ({ value: String(d), label: t("analysis.last_days", { d }) }))} /></div>
       </div>
-      {error && <Hint tone="warn">{error.message}</Hint>}
+      {summaryQuery.error ? <Hint tone="warn">{(summaryQuery.error as Error).message}</Hint> : null}
       <Card title={t("analysis.search_performance")}>
-        {!summary ? <Loading /> : (<>
+        {!summary ? <Pending q={summaryQuery} /> : (<>
           <div className="ecx-kpis" role="tablist">
             {METRICS.map((m) => (
               <button key={m.key} type="button" role="tab" aria-selected={metric === m.key} className="ecx-kpi" onClick={() => setMetric(m.key)}
@@ -284,7 +289,7 @@ function SearchConsolePanel() {
       </Card>
       <div style={{ height: 16 }} />
       <Card title={t("analysis.top")} actions={<Tabs value={dim} onChange={(v) => setDim(v as any)} items={[{ value: "query", label: t("analysis.keyword") }, { value: "page", label: t("analysis.page") }]} />}>
-        {!top ? <Loading /> : top.rows.length === 0 ? <p className="ecx-muted">{t("analysis.no_data_yet")}</p> : <TopTable rows={top.rows} dim={dim} />}
+        {!top ? <Pending q={topQuery} /> : top.rows.length === 0 ? <p className="ecx-muted">{t("analysis.no_data_yet")}</p> : <TopTable rows={top.rows} dim={dim} />}
       </Card>
       <div style={{ height: 16 }} />
       <KeywordTracker days={days} />

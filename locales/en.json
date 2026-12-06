@@ -1006,5 +1006,12 @@
  "titles.group_site": "General",
  "titles.group_content_types": "Content types",
  "titles.group_taxonomies": "Taxonomies",
- "titles.group_other": "Other"
+ "titles.group_other": "Other",
+ "ui.loading": "Loading…",
+ "ui.load_timeout": "The server took too long to respond.",
+ "ui.load_failed": "Could not load the data.",
+ "ui.retry": "Try again",
+ "ui.no_data": "No data yet.",
+ "ui.previous_page": "Previous page",
+ "ui.next_page": "Next page"
 }

@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { AiIcon, Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, Select, api, can, notify, useAi, useApi } from "@ecomcx/ecomweb-admin-sdk";
-import { API, Hint, Icon, Loading } from "../ui";
+import { AiIcon, Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, Select, api, can, notify, useAi } from "@ecomcx/ecomweb-admin-sdk";
+import { API, Hint, Icon, Loading, Pending } from "../ui";
 import { redirectOptions, errorText, type StatusCodes } from "./redirects";
 import { t } from "../i18n";
+import { useSeoQuery } from "../requests";
 
 interface Row { id: number; uri: string; hits: number; referer?: string | null; userAgent?: string | null; ip?: string | null; firstSeen: string; lastSeen: string }
 interface ListResult { items: Row[]; total: number; hits: number; today: number; page: number; totalPages: number; statusCodes: StatusCodes }
@@ -17,8 +18,9 @@ export function NotFoundPage() {
   const [target, setTarget] = useState("");
   const [type, setType] = useState("301");
   const [busy, setBusy] = useState(false);
-  const { data, reload } = useApi<ListResult>(`${API}/404?sort=${sort}&search=${encodeURIComponent(q)}&page=${page}`);
-  const { data: settings } = useApi<{ modules: Record<string, boolean>; monitor404?: { mode: string }; _redirectStatusCodes?: StatusCodes }>(`${API}/settings`);
+  const list = useSeoQuery<ListResult>(`${API}/404?sort=${sort}&search=${encodeURIComponent(q)}&page=${page}`);
+  const { data, reload } = list;
+  const { data: settings } = useSeoQuery<{ modules: Record<string, boolean>; monitor404?: { mode: string }; _redirectStatusCodes?: StatusCodes }>(`${API}/settings`);
   const items = data?.items ?? [];
   const all = items.length > 0 && items.every((r) => selected.includes(r.id));
   const advanced = settings?.monitor404?.mode === "advanced";
@@ -84,7 +86,7 @@ export function NotFoundPage() {
             <Button size="sm" variant="danger" onClick={() => remove(selected)}>{t("common.delete")}</Button>
           </div>
         )}
-        {!data ? <Loading /> : items.length === 0 ? (
+        {!data ? <Pending q={list} /> : items.length === 0 ? (
           <EmptyState title={q ? t("notfound.nothing_found") : t("notfound.no_404_errors_logged_yet")} description={t("notfound.the_website_reports_every_visit")} />
         ) : (
           <div style={{ overflowX: "auto" }}>
@@ -116,9 +118,9 @@ export function NotFoundPage() {
         )}
         {data && data.totalPages > 1 && (
           <div className="ecx-flex" style={{ marginTop: 12, justifyContent: "flex-end" }}>
-            <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>‹</Button>
+            <Button size="sm" variant="secondary" disabled={page <= 1} aria-label={t("ui.previous_page")} onClick={() => setPage(page - 1)}>‹</Button>
             <span className="ecx-muted">{t("common.page", { page, totalPages: data.totalPages })}</span>
-            <Button size="sm" variant="secondary" disabled={page >= data.totalPages} onClick={() => setPage(page + 1)}>›</Button>
+            <Button size="sm" variant="secondary" disabled={page >= data.totalPages} aria-label={t("ui.next_page")} onClick={() => setPage(page + 1)}>›</Button>
           </div>
         )}
       </Card>

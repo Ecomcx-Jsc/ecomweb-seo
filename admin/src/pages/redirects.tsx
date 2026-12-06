@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import { Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, api, notify, useApi } from "@ecomcx/ecomweb-admin-sdk";
-import { API, Icon, Loading } from "../ui";
+import { Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, api, notify } from "@ecomcx/ecomweb-admin-sdk";
+import { API, Icon, Loading, Pending } from "../ui";
 import { t } from "../i18n";
+import { useSeoQuery } from "../requests";
 
 export interface Source { pattern: string; comparison: string; ignoreCase: boolean }
 interface Rule {
@@ -113,8 +114,9 @@ export function RedirectsPage() {
   const [showImport, setShowImport] = useState(false);
   const [csv, setCsv] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
-  const { data, reload } = useApi<ListResult>(`${API}/redirects?status=${status}&search=${encodeURIComponent(q)}&page=${page}`);
-  const { data: settings } = useApi<{ redirections?: { defaultType?: number }; _redirectStatusCodes?: StatusCodes }>(`${API}/settings`);
+  const list = useSeoQuery<ListResult>(`${API}/redirects?status=${status}&search=${encodeURIComponent(q)}&page=${page}`);
+  const { data, reload } = list;
+  const { data: settings } = useSeoQuery<{ redirections?: { defaultType?: number }; _redirectStatusCodes?: StatusCodes }>(`${API}/settings`);
   const codes = data?.statusCodes ?? settings?._redirectStatusCodes;
   const defaultType = settings?.redirections?.defaultType ?? 301;
   const items = data?.items ?? [];
@@ -169,7 +171,7 @@ export function RedirectsPage() {
             <Button size="sm" variant="danger" onClick={() => bulk("delete")}>{t("common.delete")}</Button>
           </div>
         )}
-        {!data ? <Loading /> : items.length === 0 ? (
+        {!data ? <Pending q={list} /> : items.length === 0 ? (
           <EmptyState title={q ? t("redirects.no_redirects_found") : t("redirects.no_redirects_yet")} description={t("redirects.redirects_are_created_automatically_when")} />
         ) : (
           <div style={{ overflowX: "auto" }}>
@@ -212,9 +214,9 @@ export function RedirectsPage() {
         )}
         {data && data.totalPages > 1 && (
           <div className="ecx-flex" style={{ marginTop: 12, justifyContent: "flex-end" }}>
-            <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>‹</Button>
+            <Button size="sm" variant="secondary" disabled={page <= 1} aria-label={t("ui.previous_page")} onClick={() => setPage(page - 1)}>‹</Button>
             <span className="ecx-muted">{t("common.page", { page, totalPages: data.totalPages })}</span>
-            <Button size="sm" variant="secondary" disabled={page >= data.totalPages} onClick={() => setPage(page + 1)}>›</Button>
+            <Button size="sm" variant="secondary" disabled={page >= data.totalPages} aria-label={t("ui.next_page")} onClick={() => setPage(page + 1)}>›</Button>
           </div>
         )}
       </Card>

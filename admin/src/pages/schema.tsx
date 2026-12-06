@@ -1,18 +1,19 @@
 import { useState } from "react";
-import { AiIcon, Button, Card, Input, Modal, PageHeader, Select, Textarea, notify, useAi, useApi } from "@ecomcx/ecomweb-admin-sdk";
+import { AiIcon, Button, Card, Input, Modal, PageHeader, Select, Textarea, notify, useAi } from "@ecomcx/ecomweb-admin-sdk";
 import { BUSINESS_TYPES, schemaDef } from "../../../frontend/lib/schema-types";
 import type { SchemaTemplate } from "../../../frontend/lib/settings";
 import { SchemaCatalog, SchemaForm, newId } from "../schema-editor";
-import { Hint, Icon, ImageField, Loading, Row, SettingsShell, useContentTypes, useSeoSettings } from "../ui";
+import { Hint, Icon, ImageField, Loading, Pending, Row, SettingsShell, useContentTypes, useSeoSettings } from "../ui";
 import { useHashTab } from "./titles";
 import { t } from "../i18n";
+import { useSeoQuery } from "../requests";
 
 const DAYS = [["Mo", "schema.day_mo"], ["Tu", "schema.day_tu"], ["We", "schema.day_we"], ["Th", "schema.day_th"], ["Fr", "schema.day_fr"], ["Sa", "schema.day_sa"], ["Su", "schema.day_su"]] as const;
 
 function TemplateEditor({ value, onChange, onClose }: { value: SchemaTemplate; onChange(schemaTemplate: SchemaTemplate): void; onClose(): void }) {
   const [schemaTemplate, setT] = useState(value);
   const { postTypes } = useContentTypes();
-  const { data: cats } = useApi<{ items: Array<{ id: number; name: string }> }>("/admin/terms/category?pageSize=1000");
+  const { data: cats } = useSeoQuery<{ items: Array<{ id: number; name: string }> }>("/admin/terms/category?pageSize=1000");
   const conds = schemaTemplate.conditions ?? [];
   const setCond = (i: number, c: SchemaTemplate["conditions"][number]) => setT({ ...schemaTemplate, conditions: conds.map((x, j) => (j === i ? c : x)) });
   return (
@@ -51,7 +52,7 @@ export function SchemaPage() {
   const kg = s?.knowledgeGraph;
   const ai = useAi();
   const [aiBusy, setAiBusy] = useState(false);
-  const { data: boot } = useApi<{ site: { title: string; tagline: string } }>("/admin/bootstrap");
+  const { data: boot } = useSeoQuery<{ site: { title: string; tagline: string } }>("/admin/bootstrap");
   const set = (key: string, v: any) => st.patch(["knowledgeGraph", ...key.split(".")], v);
   const templates = s?.schema?.templates ?? [];
   const saveTemplate = (schemaTemplate: SchemaTemplate) => {
@@ -63,7 +64,7 @@ export function SchemaPage() {
   return (
     <>
       <PageHeader title={t("schema.schema")} description={t("schema.structured_data_json_ld_helps")} />
-      {!s || !kg ? <Loading /> : (
+      {!s || !kg ? <Pending q={st.query} /> : (
         <SettingsShell tabs={tabs} tab={tab} onTab={setTab} dirty={st.dirty} saving={st.saving} onSave={st.save} onReset={st.reset}>
           {s.modules?.schema === false && <Hint tone="warn">{t("schema.the_schema_module_is_off")}</Hint>}
           <Card>
