@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { AiIcon, Button, Card, Checkbox, EmptyState, Input, PageHeader, Select, Textarea, api, notify, useAi } from "@ecomcx/ecomweb-admin-sdk";
+import { AiIcon, Button, Card, Checkbox, EmptyState, Input, PageHeader, Select, Textarea, api, notify, useAdminRoute, useAi } from "@ecomcx/ecomweb-admin-sdk";
 import { META_KEY } from "../../../frontend/lib/settings";
 import { extract } from "../../../frontend/lib/text";
 import { API, Counter, Loading, Pending, SEO_AI, ScoreBadge, useContentTypes } from "../ui";
@@ -16,9 +16,11 @@ const STATUS: Record<string, string> = { publish: t("bulk.published"), draft: t(
 
 export function BulkPage() {
   const { postTypes } = useContentTypes();
-  const [type, setType] = useState("post");
+  // Opened from the content list or the command palette: ?type=product&filter=noKeyword
+  const route = useAdminRoute();
+  const [type, setType] = useState(() => /^[a-z][a-z0-9_-]{0,31}$/.test(route.query.type ?? "") ? route.query.type! : "post");
   const [status, setStatus] = useState("publish");
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(() => ["noDescription", "noKeyword", "low"].includes(route.query.filter ?? "") ? route.query.filter! : "");
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);

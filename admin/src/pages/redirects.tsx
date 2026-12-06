@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, api, notify } from "@ecomcx/ecomweb-admin-sdk";
+import { Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, api, notify, useAdminRoute } from "@ecomcx/ecomweb-admin-sdk";
 import { API, Icon, Loading, Pending } from "../ui";
 import { t } from "../i18n";
 import { useSeoQuery } from "../requests";
@@ -130,7 +130,9 @@ export function RedirectsPage() {
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<number[]>([]);
-  const [editing, setEditing] = useState<Partial<Rule> | null>(null);
+  // "Add redirect" from the command palette lands here with ?new=1
+  const route = useAdminRoute();
+  const [editing, setEditing] = useState<Partial<Rule> | null>(() => route.query.new === "1" ? {} : null);
   const [showImport, setShowImport] = useState(false);
   const [csv, setCsv] = useState("");
   const [preview, setPreview] = useState<ImportResult | null>(null);

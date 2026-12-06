@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AiIcon, Button, Field, Input, navigate, notify, registerDashboardWidget, registerEditorSidebar, registerMetaBox, registerPage, registerPostListColumn, registerTermMetaBox, type MetaBoxProps, type TermMetaBoxProps, useAi, useApi } from "@ecomcx/ecomweb-admin-sdk";
 import { META_KEY, type PostSeo } from "../../frontend/lib/settings";
+import { registerCoreSlots } from "./core-slots";
 import { AnalysisPage } from "./pages/analysis";
 import { BulkPage } from "./pages/bulk";
 import { DashboardPage } from "./pages/dashboard";
@@ -20,6 +21,7 @@ import { t } from "./i18n";
 // Older hosts ignore width and keep the default page layout.
 const widePage = { width: "wide" } as const;
 
+registerCoreSlots();
 registerPage({ path: "/ecx-seo", title: "SEO", component: DashboardPage });
 registerPage({ path: "/ecx-seo/titles", title: t("app.titles_meta"), component: TitlesPage });
 registerPage({ path: "/ecx-seo/settings", title: t("app.general_settings"), component: SettingsPage });

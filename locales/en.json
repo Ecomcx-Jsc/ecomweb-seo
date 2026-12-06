@@ -1031,5 +1031,16 @@
  "redirects.import_unreadable_row": "Row could not be read (needs at least a source and a target)",
  "redirects.import_duplicate_existing": "Duplicates existing redirect #{id}",
  "redirects.import_duplicate_in_file": "Duplicates an earlier row in the file",
- "redirects.import_invalid_rule": "Invalid rule (bad target or a redirect loop)"
+ "redirects.import_invalid_rule": "Invalid rule (bad target or a redirect loop)",
+ "quick.seo_title": "SEO title",
+ "quick.seo_description": "SEO description",
+ "quick.noindex": "Hide from search engines (noindex)",
+ "quick.no_keyword_count": "{count} without a focus keyword",
+ "quick.no_keyword_hint": "Open SEO bulk edit with published items that have no focus keyword",
+ "commands.audit": "Run a site-wide SEO audit",
+ "commands.no_description": "Posts without an SEO description",
+ "commands.no_keyword": "Posts without a focus keyword",
+ "commands.add_redirect": "Add a redirect",
+ "commands.broken_links": "View broken links (404)",
+ "commands.sitemap": "Sitemap settings"
 }

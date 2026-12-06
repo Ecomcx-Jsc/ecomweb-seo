@@ -1031,5 +1031,16 @@
  "redirects.import_unreadable_row": "Không đọc được dòng (cần ít nhất nguồn và đích)",
  "redirects.import_duplicate_existing": "Trùng chuyển hướng #{id} đã có",
  "redirects.import_duplicate_in_file": "Trùng một dòng trước trong tệp",
- "redirects.import_invalid_rule": "Quy tắc không hợp lệ (đích sai hoặc tạo vòng lặp)"
+ "redirects.import_invalid_rule": "Quy tắc không hợp lệ (đích sai hoặc tạo vòng lặp)",
+ "quick.seo_title": "Tiêu đề SEO",
+ "quick.seo_description": "Mô tả SEO",
+ "quick.noindex": "Ẩn khỏi máy tìm kiếm (noindex)",
+ "quick.no_keyword_count": "{count} bài chưa có từ khoá",
+ "quick.no_keyword_hint": "Mở Sửa SEO hàng loạt với các bài đã đăng chưa có từ khoá chính",
+ "commands.audit": "Kiểm tra SEO toàn website",
+ "commands.no_description": "Bài chưa có mô tả SEO",
+ "commands.no_keyword": "Bài chưa có từ khoá chính",
+ "commands.add_redirect": "Thêm chuyển hướng",
+ "commands.broken_links": "Xem link hỏng (404)",
+ "commands.sitemap": "Cài đặt sitemap"
 }
