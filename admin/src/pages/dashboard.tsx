@@ -1,5 +1,5 @@
 import { AiIcon, Badge, Button, Card, PageHeader, Switch, can, navigate, useAi } from "@ecomcx/ecomweb-admin-sdk";
-import { API, Loading, Pending, ScoreBadge, useSeoSettings } from "../ui";
+import { API, Loading, Pending, ScoreBadge, publicTypesParam, useContentTypes, useSeoSettings } from "../ui";
 import { t } from "../i18n";
 import { useSeoQuery } from "../requests";
 
@@ -28,7 +28,9 @@ export const MODULES: Array<{ key: string; title: string; description: string; l
 ];
 
 export function DashboardPage() {
-  const statsQuery = useSeoQuery<Stats>(`${API}/dashboard`);
+  const content = useContentTypes();
+  const types = publicTypesParam(content.postTypes, !!content.query.data || !!content.query.error);
+  const statsQuery = useSeoQuery<Stats>(types === null ? null : `${API}/dashboard?types=${types}`);
   const stats = statsQuery.data;
   const st = useSeoSettings();
   const admin = can("ecx_seo_settings");

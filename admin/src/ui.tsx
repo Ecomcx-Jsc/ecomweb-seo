@@ -361,6 +361,11 @@ export function QueryNotice({ query, empty }: { query: { loading: boolean; error
   return <EmptyState title={empty ?? t("ui.no_data")} />;
 }
 
+/** Loại nội dung công khai (sản phẩm, loại riêng…) gửi cho bảng điều khiển, audit và sửa hàng loạt; null khi bootstrap chưa tải. */
+export function publicTypesParam(postTypes: Array<{ name: string }>, loaded: boolean): string | null {
+  return loaded ? encodeURIComponent(postTypes.map((p) => p.name).join(",")) : null;
+}
+
 /** Danh sách loại nội dung & phân loại của website (từ bootstrap của admin). */
 export function useContentTypes() {
   const query = useSeoQuery<{

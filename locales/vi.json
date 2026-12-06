@@ -1013,5 +1013,7 @@
  "ui.retry": "Thử lại",
  "ui.no_data": "Chưa có dữ liệu.",
  "ui.previous_page": "Trang trước",
- "ui.next_page": "Trang sau"
+ "ui.next_page": "Trang sau",
+ "analysis.scope_all": "Đã kiểm tra {total} bài đã đăng ({types})",
+ "analysis.scope_sampled": "Đã kiểm tra {checked}/{total} bài đăng gần nhất ({types})"
 }

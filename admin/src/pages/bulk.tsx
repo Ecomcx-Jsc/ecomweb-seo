@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { AiIcon, Button, Card, Checkbox, EmptyState, Input, PageHeader, Select, Textarea, api, notify, useAi } from "@ecomcx/ecomweb-admin-sdk";
 import { META_KEY } from "../../../frontend/lib/settings";
 import { extract } from "../../../frontend/lib/text";
-import { Counter, Loading, Pending, SEO_AI, ScoreBadge, useContentTypes } from "../ui";
+import { API, Counter, Loading, Pending, SEO_AI, ScoreBadge, useContentTypes } from "../ui";
 import { t } from "../i18n";
 import { useSeoQuery } from "../requests";
 import { aiChangeBase, bulkUpdate, remainingBulkEdit, seoOf, type Edit, type PostVersion } from "../bulk-draft";
@@ -25,7 +25,8 @@ export function BulkPage() {
   const [edits, setEdits] = useState<Record<number, Draft>>({});
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
-  const list = useSeoQuery<ListResponse>(`/admin/posts?type=${type}&status=${status}&search=${encodeURIComponent(q)}&page=${page}&pageSize=25&meta=${META_KEY}&orderBy=date&order=desc`);
+  // Lọc ở server: bộ lọc (chưa có mô tả, điểm thấp…) áp dụng cho mọi trang kết quả, không chỉ trang đang xem
+  const list = useSeoQuery<ListResponse>(`${API}/bulk?type=${encodeURIComponent(type)}&status=${status}&filter=${filter}&search=${encodeURIComponent(q)}&page=${page}`);
   const { data, reload } = list;
   const dirty = Object.keys(edits).length;
 
@@ -44,13 +45,7 @@ export function BulkPage() {
       setEdits((all) => all[id]?.conflict ? { ...all, [id]: { ...all[id], base, conflict: false } } : all);
     } catch (error) { notify.error((error as Error).message); }
   }
-  const rows = (data?.result.items ?? []).filter((r) => {
-    const s = seoOf(r);
-    if (filter === "noDescription") return !s.description;
-    if (filter === "noKeyword") return !s.focusKeywords?.length;
-    if (filter === "low") return s.score != null && s.score < 50;
-    return true;
-  });
+  const rows = data?.result.items ?? [];
 
   // AI của core (cần quyền "ai", bật ở Cài đặt › AI): điền mô tả SEO từ nội dung bài; kết quả vào ô sửa, chỉ lưu khi bấm Lưu
   const ai = useAi();
@@ -168,7 +163,7 @@ export function BulkPage() {
             options={postTypes.map((p) => ({ value: p.name, label: p.label }))} /></div>
           <div style={{ width: 150, maxWidth: "100%" }}><Select value={status} onChange={(e) => { const v = e.target.value; guard(() => { setStatus(v); setPage(1); }); }}
             options={[{ value: "all", label: t("bulk.all_statuses") }, ...Object.entries(STATUS).map(([value, label]) => ({ value, label }))]} /></div>
-          <div style={{ width: 200, maxWidth: "100%" }}><Select value={filter} onChange={(e) => setFilter(e.target.value)}
+          <div style={{ width: 200, maxWidth: "100%" }}><Select value={filter} onChange={(e) => { const v = e.target.value; guard(() => { setFilter(v); setPage(1); }); }}
             options={[{ value: "", label: t("bulk.all_posts") }, { value: "noDescription", label: t("bulk.no_seo_description") }, { value: "noKeyword", label: t("bulk.no_keyword_yet") }, { value: "low", label: t("bulk.score_below_50") }]} /></div>
           <span className="ecx-spacer" />
           {ai.enabled && <Button icon={<AiIcon />} variant="secondary" loading={aiRow === "all"} onClick={() => void aiMissing()}>{t("bulk.ai_fill_missing")}</Button>}

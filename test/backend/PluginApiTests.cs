@@ -94,6 +94,48 @@ public class PluginApiTests
     }
 
     [PostgresFact]
+    public async Task DashboardAndBulkFilterEveryPublicTypeInSql()
+    {
+        await using var host = await PluginHost.StartAsync();
+        await host.SqlAsync("""
+            create table posts (id bigint primary key, title text not null, slug text not null, type text not null, author_id bigint,
+                status text not null, excerpt text, meta jsonb not null, updated_at timestamptz not null default now(),
+                published_at timestamptz, created_at timestamptz not null default now());
+            insert into posts (id, title, slug, type, author_id, status, excerpt, meta) values
+                (1, 'Good post', 'good', 'post', 1, 'publish', '', '{"_ecx_seo":{"score":90,"description":"d","focusKeywords":["a"]}}'),
+                (2, 'Product 100%', 'product', 'product', 2, 'publish', '', '{"_ecx_seo":{"score":"oops"}}'),
+                (3, 'Draft page', 'draft', 'page', 1, 'draft', '', '{}');
+            insert into posts (id, title, slug, type, author_id, status, excerpt, meta)
+                select id, 'Old post ' || id, 'old-' || id, 'post', 2, 'publish', null, '{"_ecx_seo":{"score":30}}' from generate_series(10, 40) id;
+            """);
+        using var admin = host.Client("admin");
+        var dash = (await admin.GetFromJsonAsync<JsonObject>("/dashboard?types=post,page,product,Bad Type"))!["posts"]!;
+        Assert.Equal(33, dash["total"]!.GetValue<long>());
+        Assert.Equal(1, dash["good"]!.GetValue<long>());
+        Assert.Equal(31, dash["bad"]!.GetValue<long>());
+        Assert.Equal(1, dash["unscored"]!.GetValue<long>());
+        Assert.Equal(32, dash["noDescription"]!.GetValue<long>());
+        var fallback = (await admin.GetFromJsonAsync<JsonObject>("/dashboard"))!["posts"]!;
+        Assert.Equal(32, fallback["total"]!.GetValue<long>());
+
+        using var editor = host.Client("editor");
+        var second = (await editor.GetFromJsonAsync<JsonObject>("/bulk?type=post&filter=low&page=2"))!["result"]!;
+        Assert.Equal(31, second["total"]!.GetValue<long>());
+        Assert.Equal(2, second["totalPages"]!.GetValue<int>());
+        Assert.Equal(6, second["items"]!.AsArray().Count);
+        var search = (await editor.GetFromJsonAsync<JsonObject>("/bulk?type=product&search=100%25"))!["result"]!;
+        Assert.Equal(1, search["total"]!.GetValue<long>());
+        var noMatch = (await editor.GetFromJsonAsync<JsonObject>("/bulk?type=product&search=10_"))!["result"]!;
+        Assert.Equal(0, noMatch["total"]!.GetValue<long>());
+
+        using var author = host.Client("author");
+        var own = (await author.GetFromJsonAsync<JsonObject>("/bulk?type=post"))!["result"]!;
+        Assert.Equal(1, own["total"]!.GetValue<long>());
+        using var denied = await author.GetAsync("/bulk?type=page");
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+    }
+
+    [PostgresFact]
     public async Task KeywordCheckFiltersBeforeTheLimitAndChecksTheAuthorsPermissions()
     {
         await using var host = await PluginHost.StartAsync();
@@ -354,7 +396,7 @@ public class PluginApiTests
             string[] caps = role switch
             {
                 "admin" => [Caps.Edit, Caps.Settings, Caps.Monitor404, Caps.Redirects],
-                "editor" => [Caps.Edit, Caps.Monitor404, Caps.Redirects, "edit_posts", "edit_others_posts", "edit_pages", "edit_others_pages"],
+                "editor" => [Caps.Edit, Caps.Monitor404, Caps.Redirects, "edit_posts", "edit_others_posts", "edit_pages", "edit_others_pages", "edit_product", "edit_others_product"],
                 "author" => [Caps.Edit, "edit_posts"],
                 "monitor" => [Caps.Monitor404],
                 "redirects" => [Caps.Redirects],

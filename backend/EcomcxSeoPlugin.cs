@@ -181,16 +181,20 @@ public sealed class EcomcxSeoPlugin : CmsPlugin
             }).RequireCapability(Caps.Settings);
 
             r.MapGet("/keyword-check", KeywordCheck.HandleAsync).RequireCapability(Caps.Edit);
+            r.MapGet("/bulk", BulkListAsync).RequireCapability(Caps.Edit);
 
             // Số liệu cho bảng điều khiển và widget bảng tin
-            r.MapGet("/dashboard", async (IDbConnectionFactory db, IOptionStore options, CancellationToken ct) =>
+            r.MapGet("/dashboard", async (string? types, IDbConnectionFactory db, IOptionStore options, CancellationToken ct) =>
             {
                 await using var conn = await db.OpenAsync(ct);
-                var posts = await Db.QueryAsync(conn, $"""
-                    select (meta->'{SeoMeta.MetaKey}'->>'score')::int, coalesce(meta->'{SeoMeta.MetaKey}'->>'description', '') = '' and excerpt = '',
-                           jsonb_array_length(coalesce(meta->'{SeoMeta.MetaKey}'->'focusKeywords', '[]'::jsonb)) = 0
-                    from posts where status = 'publish' and type in ('post', 'page')
-                    """, r => (Score: r.IsDBNull(0) ? (int?)null : r.GetInt32(0), NoDesc: r.GetBoolean(1), NoKw: r.GetBoolean(2)), ct);
+                // Counted in SQL over every public content type the admin sends (products and custom types included)
+                var posts = (await Db.QueryAsync(conn, $"""
+                    select count(*), count(*) filter (where s >= 80), count(*) filter (where s >= 50 and s < 80), count(*) filter (where s < 50),
+                           count(*) filter (where s is null), count(*) filter (where no_desc), count(*) filter (where no_kw)
+                    from (select {ContentScope.Score} as s, {ContentScope.NoDescription} as no_desc, {ContentScope.NoKeyword} as no_kw
+                          from posts where status = 'publish' and type = any(@types)) x
+                    """, r => (Total: r.GetInt64(0), Good: r.GetInt64(1), Ok: r.GetInt64(2), Bad: r.GetInt64(3), Unscored: r.GetInt64(4),
+                        NoDesc: r.GetInt64(5), NoKw: r.GetInt64(6)), ct, ("types", ContentScope.Types(types))))[0];
                 var redirects = await Db.QueryAsync(conn, $"select count(*), coalesce(sum(hits), 0) from {Redirects.Table} where status = 'active'", r => (Count: r.GetInt64(0), Hits: r.GetInt64(1)), ct);
                 var notFound = await Db.QueryAsync(conn, $"select count(*), coalesce(sum(hits), 0), count(*) filter (where last_seen > now() - interval '7 days') from {Monitor404.Table}",
                     r => (Count: r.GetInt64(0), Hits: r.GetInt64(1), Week: r.GetInt64(2)), ct);
@@ -199,9 +203,8 @@ public sealed class EcomcxSeoPlugin : CmsPlugin
                 {
                     posts = new
                     {
-                        total = posts.Count,
-                        good = posts.Count(p => p.Score >= 80), ok = posts.Count(p => p.Score is >= 50 and < 80), bad = posts.Count(p => p.Score < 50),
-                        unscored = posts.Count(p => p.Score is null), noDescription = posts.Count(p => p.NoDesc), noKeyword = posts.Count(p => p.NoKw),
+                        total = posts.Total, good = posts.Good, ok = posts.Ok, bad = posts.Bad,
+                        unscored = posts.Unscored, noDescription = posts.NoDesc, noKeyword = posts.NoKw,
                     },
                     redirects = new { count = redirects[0].Count, hits = redirects[0].Hits },
                     notFound = new { count = notFound[0].Count, hits = notFound[0].Hits, lastWeek = notFound[0].Week },
@@ -209,6 +212,47 @@ public sealed class EcomcxSeoPlugin : CmsPlugin
                 });
             }).RequireCapability(Caps.Edit);
         });
+    }
+
+    private static readonly string[] BulkStatuses = ["publish", "draft", "pending", "scheduled", "private"];
+
+    /// <summary>
+    /// Bulk editor list, filtered in SQL so "no description" or "score below 50" covers every page of results.
+    /// Rows have the shape of /admin/posts items the editor saves back through the core API.
+    /// </summary>
+    internal static async Task<IResult> BulkListAsync(string? type, string? status, string? filter, string? search, int? page,
+        IDbConnectionFactory db, ICurrentUser user, CancellationToken ct)
+    {
+        var types = ContentScope.Types(type);
+        // Same rule as the core post list: edit_{type} to see the list, edit_others_{type} for other authors' rows
+        if (KeywordVisibility.CapabilitiesFor(types[0]) is not { } caps || user.Id is not { } me || !user.Can(caps.Edit)) return Results.Forbid();
+        var statuses = status is { Length: > 0 } st && st != "all" ? (BulkStatuses.Contains(st) ? [st] : BulkStatuses[..1]) : BulkStatuses;
+        var where = new List<string> { "type = @type", "status = any(@statuses)" };
+        if (!user.Can(caps.EditOthers)) where.Add("author_id = @me");
+        if (ContentScope.Filter(filter) is { } condition) where.Add($"({condition})");
+        var term = (search ?? "").Trim();
+        if (term.Length > 0) where.Add("title ilike @search escape '\\'");
+        var sql = string.Join(" and ", where);
+        var size = 25;
+        var current = Math.Clamp(page ?? 1, 1, 10_000);
+        var args = new (string, object?)[]
+        {
+            ("type", types[0]), ("statuses", statuses),
+            ("search", "%" + term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%"),
+            ("limit", size), ("offset", (current - 1) * size), ("me", me),
+        };
+        await using var conn = await db.OpenAsync(ct);
+        var total = await Db.ScalarAsync<long>(conn, $"select count(*) from posts where {sql}", ct, args);
+        var items = await Db.QueryAsync(conn, $"""
+            select id, type, title, slug, status, updated_at, meta->'{SeoMeta.MetaKey}'
+            from posts where {sql} order by coalesce(published_at, created_at) desc, id desc limit @limit offset @offset
+            """, r => new
+            {
+                id = r.GetInt64(0), type = r.GetString(1), title = r.GetString(2), slug = r.GetString(3), status = r.GetString(4),
+                updatedAt = r.GetFieldValue<DateTimeOffset>(5), link = "/" + r.GetString(3),
+                meta = new JsonObject { [SeoMeta.MetaKey] = r.IsDBNull(6) ? null : JsonNode.Parse(r.GetString(6)) },
+            }, ct, args);
+        return Results.Ok(new { result = new { items, total, page = current, totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)size)) } });
     }
 
     /// <summary>Cài đặt SEO ảnh hưởng mọi trang → xoá cache API + website.</summary>

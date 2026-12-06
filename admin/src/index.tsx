@@ -12,7 +12,7 @@ import { SitemapPage } from "./pages/sitemap";
 import { TitlesPage } from "./pages/titles";
 import { ToolsPage } from "./pages/tools";
 import { SeoBox } from "./seo-box";
-import { API, Counter, ImageField, RobotsField, SEO_AI, ScoreBadge, TemplateInput } from "./ui";
+import { API, Counter, ImageField, RobotsField, SEO_AI, ScoreBadge, TemplateInput, publicTypesParam, useContentTypes } from "./ui";
 import "./seo.css";
 import { t } from "./i18n";
 
@@ -96,7 +96,9 @@ registerTermMetaBox({ id: "ecx-seo", title: "SEO", component: TermSeoBox });
 
 // ------------------------------------------------------------------ widget bảng tin
 function SeoWidget() {
-  const { data } = useApi<{ posts: { total: number; good: number; ok: number; bad: number; unscored: number }; notFound: { lastWeek: number }; audit: { score: number } | null }>(`${API}/dashboard`);
+  const content = useContentTypes();
+  const types = publicTypesParam(content.postTypes, !!content.query.data || !!content.query.error);
+  const { data } = useApi<{ posts: { total: number; good: number; ok: number; bad: number; unscored: number }; notFound: { lastWeek: number }; audit: { score: number } | null }>(types === null ? null : `${API}/dashboard?types=${types}`);
   if (!data) return null;
   const p = data.posts;
   return (
