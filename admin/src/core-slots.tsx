@@ -73,9 +73,11 @@ export function seoCommands(query: string, allowed: (cap: string) => boolean): C
 }
 
 export function registerCoreSlots() {
+  const host = (globalThis as any).__CMS_ADMIN__;
+  if (typeof host?.registerSlot !== "function") return; // core without generic slots (and unit tests)
   registerSlot({ slot: "content.quick_edit.fields", id: "ecx-seo/quick", component: QuickEditSeo, priority: 20 });
   registerSlot({ slot: "content.list.filters", id: "ecx-seo/no-keyword", component: NoKeywordFilter, priority: 20 });
-  addFilter<Command[]>("admin.command_palette.commands", "ecx-seo", (commands, query: string = "") =>
+  if (typeof host.hooks?.addFilter === "function") addFilter<Command[]>("admin.command_palette.commands", "ecx-seo", (commands, query: string = "") =>
     // Only when the person typed something: an empty palette keeps core's own list
     query.trim() ? [...commands, ...seoCommands(query, can)] : commands);
 }
