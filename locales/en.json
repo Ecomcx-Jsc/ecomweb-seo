@@ -1042,5 +1042,7 @@
  "commands.no_keyword": "Posts without a focus keyword",
  "commands.add_redirect": "Add a redirect",
  "commands.broken_links": "View broken links (404)",
- "commands.sitemap": "Sitemap settings"
+ "commands.sitemap": "Sitemap settings",
+ "sitemap.per_page": "URLs per sitemap",
+ "sitemap.per_page_help": "The sitemap is split by content type and taxonomy, each file holding at most this many URLs (default 200, like Rank Math). 50 to 5000."
 }

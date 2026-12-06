@@ -1,7 +1,8 @@
 // File ở gốc website do plugin phục vụ (khai báo trong plugin.json → frontend.routes).
 import { applyFilters, cmsFetch, getPosts, pluginFetch, type Post, type Site } from "@ecomcx/ecomweb-theme-sdk";
 import { seoSettings } from "./lib/page";
-import { inSitemap, on, postNoindex } from "./lib/settings";
+import { inSitemap, on, postNoindex, type SeoSettings } from "./lib/settings";
+import { chunks, latest, sitemapPerPage, type Entry } from "./lib/sitemap-split";
 import { extract, stripTags, youtubeEmbed, youtubeThumb } from "./lib/text";
 import { words } from "./lib/words";
 
@@ -126,16 +127,12 @@ export async function indexNowKey(_req: Request, { site }: { site: Site }) {
 
 // ------------------------------------------------------------------ sitemap_index.xml (bảng dễ đọc như Rank Math)
 
-const STYLE_PI = '<?xml-stylesheet type="text/xsl" href="/sitemap.xsl"?>\n';
+type Row = { loc: string; lastmod?: string | null; type: string; alternates?: Record<string, string>; images?: string[]; priority?: number | null; changeFrequency?: string | null };
 
-/** Sitemap chính kèm stylesheet. Dữ liệu lấy từ /sitemap của máy chủ (đã lọc noindex, thêm ảnh bởi plugin). */
-export async function sitemapMain(_req: Request, { site }: { site: Site }) {
-  if (!on(seoSettings(site), "sitemap")) return notFound();
-  const base = site.url.replace(/\/$/, "");
-  type Row = { loc: string; lastmod?: string | null; type: string; alternates?: Record<string, string>; images?: string[]; priority?: number | null; changeFrequency?: string | null };
-  let rows: Row[];
-  try { rows = await cmsFetch<Row[]>("/sitemap", { tags: ["posts"] }); }
-  catch { return unavailable(); }
+/** Every sitemap entry (core's list, then the "sitemap.entries" filter), each tagged with its content type or taxonomy. */
+async function sitemapEntries(site: Site, s: SeoSettings | undefined, base: string): Promise<Entry[]> {
+  const rows = await cmsFetch<Row[]>("/sitemap", { tags: ["posts"] });
+  const typeOf = new Map(rows.map((u) => [base + u.loc, u.type]));
   const list = await applyFilters("sitemap.entries", [
     { url: base + "/", changeFrequency: "daily", priority: 1 } as any,
     ...rows.map((u) => ({
@@ -145,13 +142,47 @@ export async function sitemapMain(_req: Request, { site }: { site: Site }) {
       alternates: Object.keys(u.alternates ?? {}).length > 1 ? { languages: Object.fromEntries(Object.entries(u.alternates!).map(([l, p]) => [l, base + p])) } : undefined,
     })),
   ], { site }, site);
-  const body = list.map((e: any) => {
+  // The home page sits with the pages; entries other plugins add go to "other"
+  return list.map((e: any) => ({ ...e, group: e.url === base + "/" ? "page" : typeOf.get(e.url) ?? "other" }));
+}
+
+const STYLE_PI = '<?xml-stylesheet type="text/xsl" href="/sitemap.xsl"?>\n';
+const sitemapXml = (body: string, maxAge = 300) => new Response(`<?xml version="1.0" encoding="UTF-8"?>\n${STYLE_PI}${body}`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": `public, max-age=${maxAge}` } });
+
+/**
+ * /sitemap_index.xml: an index of sitemaps, one per content type or taxonomy, split every `sitemap.perPage` URLs (default 200).
+ * /sitemap_index.xml?type=post&page=2: one of those sitemaps. A failed content API answers 503 (never an empty or partial list).
+ * Plugin routes are exact paths, so the sitemaps are addressed by query string rather than post-sitemap2.xml.
+ */
+export async function sitemapMain(req: Request, { site }: { site: Site }) {
+  const s = seoSettings(site);
+  if (!on(s, "sitemap")) return notFound();
+  const base = site.url.replace(/\/$/, "");
+  let entries: Entry[];
+  try { entries = await sitemapEntries(site, s, base); }
+  catch { return unavailable(); }
+  const parts = chunks(entries, sitemapPerPage(s));
+  const query = new URL(req.url).searchParams;
+  const type = query.get("type");
+
+  if (type === null) {
+    const items = parts.map((c) => {
+      const lm = latest(c.entries);
+      return `<sitemap><loc>${xmlEscape(`${base}/sitemap_index.xml?type=${encodeURIComponent(c.group)}&page=${c.page}`)}</loc>${lm ? `<lastmod>${new Date(lm).toISOString()}</lastmod>` : ""}</sitemap>`;
+    }).join("");
+    return sitemapXml(`<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${items}</sitemapindex>`);
+  }
+
+  const page = Number(query.get("page") ?? "1");
+  const part = parts.find((c) => c.group === type && c.page === page);
+  if (!part) return notFound();
+  const body = part.entries.map((e: any) => {
     const lm = e.lastModified ? new Date(e.lastModified).toISOString() : "";
     const alts = Object.entries(e.alternates?.languages ?? {}).map(([l, h]) => `<xhtml:link rel="alternate" hreflang="${xmlEscape(l)}" href="${xmlEscape(String(h))}"/>`).join("");
     const imgs = (e.images ?? []).map((i: string) => `<image:image><image:loc>${xmlEscape(i)}</image:loc></image:image>`).join("");
     return `<url><loc>${xmlEscape(e.url)}</loc>${lm ? `<lastmod>${lm}</lastmod>` : ""}${e.changeFrequency ? `<changefreq>${e.changeFrequency}</changefreq>` : ""}${e.priority != null ? `<priority>${e.priority}</priority>` : ""}${alts}${imgs}</url>`;
   }).join("");
-  return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n${STYLE_PI}<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">${body}</urlset>`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=300" } });
+  return sitemapXml(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">${body}</urlset>`);
 }
 
 /** Stylesheet hiển thị sitemap thành bảng (URL, ảnh, ngôn ngữ, ưu tiên, cập nhật); chỉ ảnh hưởng khi mở bằng trình duyệt. */
@@ -173,8 +204,19 @@ th,td{padding:10px 14px;text-align:left;border-bottom:1px solid #e4e7eb;vertical
 tr:hover td{background:#f9fbfc}a{color:#1a597b;text-decoration:none;word-break:break-all}a:hover{color:#f26251;text-decoration:underline}
 .n{text-align:right;white-space:nowrap}.t{white-space:nowrap;color:#52606d}
 </style></head><body>
+<xsl:choose>
+<xsl:when test="s:sitemapindex">
+<header><h1>Sitemap</h1><p><strong><xsl:value-of select="count(s:sitemapindex/s:sitemap)"/></strong> sitemap con</p></header>
+<main><table><thead><tr><th>#</th><th>Sitemap</th><th>Cập nhật</th></tr></thead><tbody>
+<xsl:for-each select="s:sitemapindex/s:sitemap"><tr>
+<td class="t"><xsl:value-of select="position()"/></td>
+<td><a href="{s:loc}"><xsl:value-of select="s:loc"/></a></td>
+<td class="t"><xsl:value-of select="substring(s:lastmod,1,10)"/><xsl:text> </xsl:text><xsl:value-of select="substring(s:lastmod,12,5)"/></td>
+</tr></xsl:for-each></tbody></table></main>
+</xsl:when>
+<xsl:otherwise>
 <header><h1>Sitemap</h1><p>Tổng cộng <strong><xsl:value-of select="count(s:urlset/s:url)"/></strong> URL</p></header>
-<main><input type="search" placeholder="Lọc URL…" oninput="var v=this.value.toLowerCase();document.querySelectorAll('tbody tr').forEach(function(r){r.style.display=r.textContent.toLowerCase().indexOf(v)<0?'none':''})"/>
+<main><input type="search" placeholder="Lọc URL…" oninput="var v=this.value.toLowerCase();document.querySelectorAll('tbody tr').forEach(function(r){r.style.display=r.textContent.toLowerCase().indexOf(v)&lt;0?'none':''})"/>
 <table><thead><tr><th>#</th><th>URL</th><th class="n">Ảnh</th><th class="n">Ngôn ngữ</th><th>Ưu tiên</th><th>Cập nhật</th></tr></thead><tbody>
 <xsl:for-each select="s:urlset/s:url"><tr>
 <td class="t"><xsl:value-of select="position()"/></td>
@@ -183,4 +225,6 @@ tr:hover td{background:#f9fbfc}a{color:#1a597b;text-decoration:none;word-break:b
 <td class="n"><xsl:value-of select="count(xhtml:link)"/></td>
 <td class="t"><xsl:value-of select="s:priority"/></td>
 <td class="t"><xsl:value-of select="substring(s:lastmod,1,10)"/><xsl:text> </xsl:text><xsl:value-of select="substring(s:lastmod,12,5)"/></td>
-</tr></xsl:for-each></tbody></table></main></body></html></xsl:template></xsl:stylesheet>`;
+</tr></xsl:for-each></tbody></table></main>
+</xsl:otherwise></xsl:choose>
+</body></html></xsl:template></xsl:stylesheet>`;

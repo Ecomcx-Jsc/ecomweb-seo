@@ -47,7 +47,7 @@ export interface SeoSettings {
   webmaster: { google: string; bing: string; baidu: string; yandex: string; pinterest: string; norton: string; custom: string };
   analytics: { ga4: string; gtm: string; serviceAccount?: string; searchConsoleProperty?: string };
   sitemap: {
-    includeImages: boolean; excludePosts: number[]; excludeTerms: number[]; postTypes: Record<string, boolean>; taxonomies: Record<string, boolean>;
+    includeImages: boolean; perPage?: number; excludePosts: number[]; excludeTerms: number[]; postTypes: Record<string, boolean>; taxonomies: Record<string, boolean>;
     news: { postTypes: string[]; publicationName: string; excludeTerms: number[] };
     video: { postTypes: string[] };
   };

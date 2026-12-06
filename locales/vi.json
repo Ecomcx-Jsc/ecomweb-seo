@@ -1042,5 +1042,7 @@
  "commands.no_keyword": "Bài chưa có từ khoá chính",
  "commands.add_redirect": "Thêm chuyển hướng",
  "commands.broken_links": "Xem link hỏng (404)",
- "commands.sitemap": "Cài đặt sitemap"
+ "commands.sitemap": "Cài đặt sitemap",
+ "sitemap.per_page": "Số URL mỗi sitemap",
+ "sitemap.per_page_help": "Sitemap được tách theo loại nội dung và phân loại, mỗi tệp tối đa chừng này URL (mặc định 200, như Rank Math). Tối thiểu 50, tối đa 5000."
 }
