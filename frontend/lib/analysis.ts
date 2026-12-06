@@ -21,6 +21,7 @@ export interface AnalysisInput {
   siteUrl: string;
   /** Từ khoá đã được bài khác dùng làm từ khoá chính (kết quả kiểm tra từ máy chủ). */
   usedByOther?: boolean | null;
+  countLinks?: boolean;
 }
 export interface AnalysisResult { score: number; checks: Check[]; wordCount: number; links: { internal: number; external: number } }
 
@@ -37,7 +38,8 @@ const slugFold = (s: string) => fold(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|
 
 export function analyze(input: AnalysisInput): AnalysisResult {
   const kw = input.keyword.trim();
-  const ex = extract(input.content);
+  const countLinks = input.countLinks !== false;
+  const ex = extract(input.content, countLinks);
   const text = ex.text;
   const total = wordCount(text);
   const checks: Check[] = [];
@@ -100,13 +102,15 @@ export function analyze(input: AnalysisInput): AnalysisResult {
   }
   add("url-length", "additional", 2, input.slug.length <= 75 ? "pass" : "warning",
     input.slug.length <= 75 ? "score.short_url_characters" : "score.the_url_is_characters_long", [input.slug.length]);
-  add("external-links", "additional", 3, external.length > 0 ? "pass" : "warning",
-    external.length > 0 ? "score.links_to_external_pages" : "score.link_to_reputable_external_sources", [external.length]);
-  const dofollow = external.filter((l) => !/nofollow/i.test(l.rel ?? "")).length;
-  if (external.length > 0)
-    add("dofollow", "additional", 2, dofollow > 0 ? "pass" : "warning", dofollow > 0 ? "score.has_dofollow_external_links" : "score.all_external_links_are_nofollow");
-  add("internal-links", "additional", 5, internal.length > 0 ? "pass" : "fail",
-    internal.length > 0 ? "score.links_to_other_posts_on" : "score.link_to_other_posts_on", [internal.length]);
+  if (countLinks) {
+    add("external-links", "additional", 3, external.length > 0 ? "pass" : "warning",
+      external.length > 0 ? "score.links_to_external_pages" : "score.link_to_reputable_external_sources", [external.length]);
+    const dofollow = external.filter((l) => !/nofollow/i.test(l.rel ?? "")).length;
+    if (external.length > 0)
+      add("dofollow", "additional", 2, dofollow > 0 ? "pass" : "warning", dofollow > 0 ? "score.has_dofollow_external_links" : "score.all_external_links_are_nofollow");
+    add("internal-links", "additional", 5, internal.length > 0 ? "pass" : "fail",
+      internal.length > 0 ? "score.links_to_other_posts_on" : "score.link_to_other_posts_on", [internal.length]);
+  }
 
   // ------------------------------------------------------------ Tiêu đề
   const title = input.title.trim();

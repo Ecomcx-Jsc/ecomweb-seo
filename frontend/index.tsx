@@ -4,7 +4,7 @@ import { GoogleTags } from "./GoogleTags";
 import { Breadcrumbs, ContactInfo, Faq, HtmlSitemap, Toc } from "./components";
 import { ogLocale, pageSeo, seoSettings } from "./lib/page";
 import { buildGraph } from "./lib/schema";
-import { on, type SeoSettings } from "./lib/settings";
+import { analyticsTags, on, type SeoSettings } from "./lib/settings";
 import { extract, wordCount } from "./lib/text";
 import { cleanSeparators } from "./lib/vars";
 import { indexNowKey, llmsTxt, newsSitemap, sitemapMain, sitemapXsl, videoSitemap } from "./routes";
@@ -116,15 +116,13 @@ async function SchemaGraph({ site, data }: SlotProps) {
 const consentDefault = (themeSdk as { consentDefault?: (category: string) => Promise<boolean> }).consentDefault ?? (async () => true);
 
 function Analytics({ site }: SlotProps) {
-  const a = seoSettings(site)?.analytics;
-  const ga = a?.ga4 && /^G-[A-Z0-9]{4,20}$/i.test(a.ga4) ? a.ga4 : null;
-  const gtm = a?.gtm && /^GTM-[A-Z0-9]{4,20}$/i.test(a.gtm) ? a.gtm : null;
-  return ga || gtm ? <GoogleTags ga={ga} gtm={gtm} /> : null;
+  const tags = analyticsTags(seoSettings(site));
+  return tags ? <GoogleTags {...tags} /> : null;
 }
 
 async function GtmNoScript({ site }: SlotProps) {
-  const gtm = seoSettings(site)?.analytics?.gtm;
-  if (!gtm || !/^GTM-[A-Z0-9]{4,20}$/i.test(gtm)) return null;
+  const gtm = analyticsTags(seoSettings(site))?.gtm;
+  if (!gtm) return null;
   if (!(await consentDefault("statistics")) && !(await consentDefault("marketing"))) return null;
   return <noscript><iframe src={`https://www.googletagmanager.com/ns.html?id=${gtm}`} height="0" width="0" style={{ display: "none", visibility: "hidden" }} /></noscript>;
 }

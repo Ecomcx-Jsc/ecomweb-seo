@@ -11,6 +11,7 @@ namespace EcomcxSeo;
 public static class SeoSettings
 {
     public const string OptionKey = "ecx_seo";
+    public const string VersionKey = "_version";
     public const string SecretMask = "********";
 
     /// <summary>Đường dẫn các giá trị bí mật (không trả nguyên văn về trình duyệt, không đưa ra website).</summary>
@@ -76,24 +77,60 @@ public static class SeoSettings
         return s;
     }
 
-    /// <summary>Lưu từ trình duyệt: giữ secret cũ khi gửi lại giá trị che, chỉ nhận các nhánh có trong mặc định.</summary>
-    public static async Task<JsonObject> SaveAsync(IOptionStore options, JsonObject input, CancellationToken ct)
+    internal static string Version(JsonObject settings) => Str(settings[VersionKey], "0");
+
+    internal static Task<JsonObject?> SaveAsync(IOptionStore options, IDbConnectionFactory db, JsonObject patch, string? baseVersion,
+        CancellationToken ct) => Db.WithWriteLockAsync<JsonObject?>(db, OptionKey, async () =>
     {
         var current = await LoadAsync(options, ct);
-        foreach (var path in Secrets)
-            if (Get(input, path)?.ToString() == SecretMask) Set(input, path, Get(current, path)?.DeepClone());
-        // Gộp vào cài đặt hiện tại: gửi thiếu nhánh hoặc sai kiểu không làm mất cấu hình đang có
-        Merge(current, Prune(input, Defaults()));
-        await options.SetAsync(OptionKey, current, autoload: true, ct: ct);
+        if (baseVersion is not null && baseVersion != Version(current)) return null;
+        ApplyPatch(current, patch);
+        await StoreAsync(options, current, ct);
         return current;
+    }, ct);
+
+    internal static Task<JsonObject> ResetAsync(IOptionStore options, IDbConnectionFactory db, CancellationToken ct) =>
+        Db.WithWriteLockAsync(db, OptionKey, async () =>
+        {
+            var current = await LoadAsync(options, ct);
+            var fresh = Defaults();
+            // Keep the legacy key until IndexNow has had a chance to migrate it.
+            fresh["indexNow"]!["key"] = current["indexNow"]?["key"]?.DeepClone();
+            await StoreAsync(options, fresh, ct);
+            return fresh;
+        }, ct);
+
+    private static async Task StoreAsync(IOptionStore options, JsonObject settings, CancellationToken ct)
+    {
+        settings[VersionKey] = Guid.NewGuid().ToString("N");
+        await options.SetAsync(OptionKey, settings, autoload: true, ct: ct);
+    }
+
+    internal static void ApplyPatch(JsonObject current, JsonObject input)
+    {
+        var patch = Prune(input, Defaults());
+        foreach (var path in Secrets)
+            if (Get(patch, path)?.ToString() == SecretMask) (Get(patch, path[..^1]) as JsonObject)?.Remove(path[^1]);
+        (patch["indexNow"] as JsonObject)?.Remove("key");
+        Merge(current, patch);
+        foreach (var map in new[] { "postTypes", "taxonomies" })
+            if (current["titles"]?[map] is JsonObject types)
+                foreach (var (_, value) in types)
+                    if (value is JsonObject type && type["noindex"] is null) type.Remove("noindex");
     }
 
     /// <summary>Bản gửi về admin: secret được che.</summary>
-    public static JsonObject ForAdmin(JsonObject s)
+    public static JsonObject ForAdmin(JsonObject s, bool includeState = true)
     {
         var c = (JsonObject)s.DeepClone();
         foreach (var path in Secrets)
             if (Get(c, path)?.ToString() is { Length: > 0 }) Set(c, path, SecretMask);
+        c.Remove(VersionKey);
+        if (includeState)
+        {
+            c[VersionKey] = Version(s);
+            c["_redirectStatusCodes"] = JsonSerializer.SerializeToNode(Redirects.StatusCodes(), Json);
+        }
         return c;
     }
 
@@ -105,6 +142,7 @@ public static class SeoSettings
         (c["analytics"] as JsonObject)?.Remove("searchConsoleProperty");
         c.Remove("monitor404");
         c.Remove("redirections");
+        c.Remove(VersionKey);
         return c;
     }
 
@@ -121,7 +159,7 @@ public static class SeoSettings
     }
 
     /// <summary>Chỉ giữ các khoá có trong mẫu ở cấp cố định; nhánh "tự do" (postTypes, taxonomies, templates…) giữ nguyên.</summary>
-    private static JsonObject Prune(JsonObject input, JsonObject template)
+    private static JsonObject Prune(JsonObject input, JsonObject template, bool sitemap = false)
     {
         var o = new JsonObject();
         foreach (var (k, v) in input)
@@ -129,7 +167,16 @@ public static class SeoSettings
             if (!template.ContainsKey(k)) continue;
             var t = template[k];
             if (t is JsonObject tObj && v is JsonObject vObj)
-                o[k] = tObj.Count == 0 ? vObj.DeepClone() : Prune(vObj, tObj);
+            {
+                if (sitemap && (k is "taxonomies" or "postTypes"))
+                {
+                    var map = new JsonObject();
+                    foreach (var (name, value) in vObj)
+                        if (value is JsonValue item && item.TryGetValue<bool>(out var enabled)) map[name] = enabled;
+                    o[k] = map;
+                }
+                else o[k] = tObj.Count == 0 ? vObj.DeepClone() : Prune(vObj, tObj, k == "sitemap");
+            }
             else if (t is JsonObject && v is not JsonObject) continue; // sai kiểu → bỏ
             else if (t is JsonArray && v is not JsonArray) continue;
             else if (t is JsonValue tv && (v is JsonObject or JsonArray || (v is JsonValue vv && Kind(tv) != Kind(vv)))) continue;

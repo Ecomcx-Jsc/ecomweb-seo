@@ -25,6 +25,7 @@ public static class IndexNow
 {
     public const string Table = "ecx_seo_indexnow";
     private const string Endpoint = "https://api.indexnow.org/indexnow";
+    internal const string KeyOption = "ecx_seo_indexnow_key";
     public const string KeyPath = "/indexnow-key.txt";
 
     public static void Register(IPluginContext ctx)
@@ -50,16 +51,16 @@ public static class IndexNow
         ctx.Endpoints.Map(r =>
         {
             // Public: website phục vụ khoá ở /indexnow-key.txt
-            r.MapGet("/indexnow/key", async (IOptionStore options, CancellationToken ct) =>
+            r.MapGet("/indexnow/key", async (IOptionStore options, IDbConnectionFactory db, CancellationToken ct) =>
             {
                 var s = await SeoSettings.LoadAsync(options, ct);
                 if (!SeoSettings.Bool(s["modules"]?["indexNow"], true)) return Results.NotFound();
-                return Results.Ok(new { key = await EnsureKeyAsync(options, ct) });
+                return Results.Ok(new { key = await EnsureKeyAsync(options, db, ct) });
             });
 
             r.MapGet("/indexnow", async (IOptionStore options, IDbConnectionFactory db, CancellationToken ct) =>
             {
-                var key = await EnsureKeyAsync(options, ct);
+                var key = await EnsureKeyAsync(options, db, ct);
                 var site = await SiteUrlAsync(options, ct);
                 await using var conn = await db.OpenAsync(ct);
                 var history = await Db.QueryAsync(conn, $"select id, urls, status, message, source, created_at from {Table} order by id desc limit 100",
@@ -75,18 +76,13 @@ public static class IndexNow
                 var host = Uri.TryCreate(site, UriKind.Absolute, out var su) ? su.Host : "";
                 if (urls.Any(u => !Uri.TryCreate(u, UriKind.Absolute, out var x) || x.Host != host))
                     return Results.Json(new { title = Text.T("ecomcx-seo:indexNow.only_urls_of_this_website") }, statusCode: 422);
-                var (status, message) = await SendAsync(http, options, urls, ct);
+                var (status, message) = await SendAsync(http, options, db, urls, ct);
                 await LogAsync(db, urls, status, message, "manual", ct);
                 return Results.Ok(new { status, message });
             }).RequireCapability(Caps.Settings);
 
-            r.MapPost("/indexnow/regenerate", async (IOptionStore options, CancellationToken ct) =>
-            {
-                var s = await SeoSettings.LoadAsync(options, ct);
-                s["indexNow"]!["key"] = NewKey();
-                await options.SetAsync(SeoSettings.OptionKey, s, autoload: true, ct: ct);
-                return Results.Ok(new { key = SeoSettings.Str(s["indexNow"]?["key"]) });
-            }).RequireCapability(Caps.Settings);
+            r.MapPost("/indexnow/regenerate", async (IOptionStore options, IDbConnectionFactory db, CancellationToken ct) =>
+                Results.Ok(new { key = await WriteKeyAsync(options, db, regenerate: true, ct) })).RequireCapability(Caps.Settings);
         });
     }
 
@@ -114,19 +110,20 @@ public static class IndexNow
             var sp = jc.Services;
             var options = sp.GetRequiredService<IOptionStore>();
             var url = await SiteUrlAsync(options, jc.CancellationToken) + job.Link;
-            var (status, message) = await SendAsync(sp.GetRequiredService<IHttpClientFactory>(), options, [url], jc.CancellationToken);
-            await LogAsync(sp.GetRequiredService<IDbConnectionFactory>(), [url], status, message, "auto", jc.CancellationToken);
+            var db = sp.GetRequiredService<IDbConnectionFactory>();
+            var (status, message) = await SendAsync(sp.GetRequiredService<IHttpClientFactory>(), options, db, [url], jc.CancellationToken);
+            await LogAsync(db, [url], status, message, "auto", jc.CancellationToken);
             // Máy tìm kiếm bận / lỗi máy chủ / mất kết nối → để hàng đợi thử lại (khoá sai, URL sai thì không thử lại)
-            if (status == 429 || status >= 500 || message == ConnectFailed) throw new InvalidOperationException(message);
+            if (status == 429 || status >= 500 || message == ConnectFailed) throw new InvalidOperationException($"IndexNow request failed (HTTP {status}).");
         }, new JobTypeOptions { MaxAttempts = 5, RetryDelay = TimeSpan.FromMinutes(1), Timeout = TimeSpan.FromSeconds(30), Label = Text.T("ecomcx-seo:indexNow.submit_urls_to_indexnow") });
 
-    private static async Task<(int Status, string Message)> SendAsync(IHttpClientFactory http, IOptionStore options, List<string> urls, CancellationToken ct)
+    private static async Task<(int Status, string Message)> SendAsync(IHttpClientFactory http, IOptionStore options, IDbConnectionFactory db, List<string> urls, CancellationToken ct)
     {
         var site = await SiteUrlAsync(options, ct);
         if (!Uri.TryCreate(site, UriKind.Absolute, out var u)) return (0, Text.T("ecomcx-seo:indexNow.the_site_address_settings_general"));
         if (u.IsLoopback || u.Host.EndsWith(".local") || u.Host.EndsWith(".localhost"))
             return (0, Text.T("ecomcx-seo:indexNow.skipped_the_site_runs_on"));
-        var key = await EnsureKeyAsync(options, ct);
+        var key = await EnsureKeyAsync(options, db, ct);
         var client = http.CreateClient("ecx-seo");
         client.Timeout = TimeSpan.FromSeconds(15);
         try
@@ -158,16 +155,22 @@ public static class IndexNow
     public static async Task<string> SiteUrlAsync(IOptionStore options, CancellationToken ct) =>
         ((await options.GetAsync("site_url", ct))?.ToString() ?? "").TrimEnd('/');
 
-    private static async Task<string> EnsureKeyAsync(IOptionStore options, CancellationToken ct)
+    private static async Task<string> EnsureKeyAsync(IOptionStore options, IDbConnectionFactory db, CancellationToken ct)
     {
-        var s = await SeoSettings.LoadAsync(options, ct);
-        var key = SeoSettings.Str(s["indexNow"]?["key"]);
-        if (key.Length >= 8) return key;
-        key = NewKey();
-        s["indexNow"]!["key"] = key;
-        await options.SetAsync(SeoSettings.OptionKey, s, autoload: true, ct: ct);
-        return key;
+        var key = SeoSettings.Str(await options.GetAsync(KeyOption, ct));
+        return key.Length >= 8 ? key : await WriteKeyAsync(options, db, regenerate: false, ct);
     }
+
+    private static Task<string> WriteKeyAsync(IOptionStore options, IDbConnectionFactory db, bool regenerate, CancellationToken ct) =>
+        Db.WithWriteLockAsync(db, KeyOption, async () =>
+        {
+            var key = SeoSettings.Str(await options.GetAsync(KeyOption, ct));
+            if (!regenerate && key.Length >= 8) return key;
+            var legacy = !regenerate ? SeoSettings.Str((await SeoSettings.LoadAsync(options, ct))["indexNow"]?["key"]) : "";
+            key = legacy.Length >= 8 ? legacy : NewKey();
+            await options.SetAsync(KeyOption, key, autoload: false, ct: ct);
+            return key;
+        }, ct);
 
     private static string NewKey() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
 }

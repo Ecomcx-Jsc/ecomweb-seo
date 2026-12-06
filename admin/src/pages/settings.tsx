@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { AiIcon, Badge, Button, Card, Checkbox, Input, PageHeader, Select, Table, Textarea, api, notify, useAi, useApi } from "@ecomcx/ecomweb-admin-sdk";
 import { Hint, Icon, LinesInput, Loading, Row, SettingsShell, API, useContentTypes, useSeoSettings } from "../ui";
+import { redirectOptions } from "./redirects";
 import { useHashTab } from "./titles";
 import { t } from "../i18n";
 
@@ -116,7 +117,7 @@ export function SettingsPage() {
               <Row label={t("settings.automatic_redirects")}><Checkbox checked={s.redirections?.autoOnSlugChange ?? true} onChange={(v) => st.patch(["redirections", "autoOnSlugChange"], v)} label={t("settings.when_a_published_post_s")} /></Row>
               <Row label={t("settings.keep_query_string")}><Checkbox checked={s.redirections?.keepQuery ?? true} onChange={(v) => st.patch(["redirections", "keepQuery"], v)} label={t("settings.keep_query_parameters_utm_source")} /></Row>
               <Row label={t("settings.default_type")}><Select value={String(s.redirections?.defaultType ?? 301)} onChange={(e) => st.patch(["redirections", "defaultType"], Number(e.target.value))}
-                options={[{ value: "301", label: t("settings.301_permanent") }, { value: "302", label: t("settings.302_temporary") }, { value: "307", label: t("settings.307_temporary") }]} /></Row>
+                options={redirectOptions(s._redirectStatusCodes).filter(({ value }) => Number(value) < 400)} /></Row>
             </>)}
 
             {tab === "404" && (<>

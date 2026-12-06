@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Badge, Button, Checkbox, Field, Input, MediaPicker, Select, Spinner, Tabs, Textarea, api, notify, useApi } from "@ecomcx/ecomweb-admin-sdk";
-import type { ImageRef, Robots, SeoSettings } from "../../frontend/lib/settings";
+import type { ImageRef, Robots } from "../../frontend/lib/settings";
 import { VARIABLES } from "../../frontend/lib/vars";
 import { t } from "./i18n";
+import { isConflict, rebaseSettings, settingsPatch, type AdminSeoSettings } from "./settings-draft";
 
 export const API = "/plugins/ecomcx-seo";
 // Slot AI "seo.meta": core ghép kỹ năng SEO (skills/seo-writing.md) vào lời nhắc
@@ -125,28 +126,60 @@ export function Hint({ tone = "info", children }: { tone?: "info" | "warn"; chil
 // ------------------------------------------------------------------ cài đặt: tải, sửa nháp, lưu
 
 export function useSeoSettings() {
-  const { data, loading, reload } = useApi<SeoSettings>(`${API}/settings`);
-  const [draft, setDraft] = useState<SeoSettings | null>(null);
+  const { data, loading } = useApi<AdminSeoSettings>(`${API}/settings`);
+  const [baseline, setBaseline] = useState<AdminSeoSettings | null>(null);
+  const [draft, setDraft] = useState<AdminSeoSettings | null>(null);
   const [saving, setSaving] = useState(false);
-  useEffect(() => { if (data) setDraft(structuredClone(data)); }, [data]);
-  const dirty = !!data && !!draft && JSON.stringify(data) !== JSON.stringify(draft);
-  /** Sửa theo đường dẫn: patch(["general", "separator"], "|"). */
-  const patch = (path: Array<string | number>, value: any) => setDraft((d) => {
-    if (!d) return d;
-    const next: any = structuredClone(d);
-    let o = next;
-    for (const k of path.slice(0, -1)) { o[k] ??= {}; o = o[k]; }
-    o[path[path.length - 1]] = value;
+  const inFlight = useRef(false);
+  useEffect(() => {
+    if (!data) return;
+    setBaseline((current) => current ?? data);
+    setDraft((current) => current ?? data);
+  }, [data]);
+
+  const changes = baseline && draft ? settingsPatch(baseline, draft) : {};
+  const dirty = Object.keys(changes).length > 0;
+  const patch = (path: Array<string | number>, value: unknown) => setDraft((current) => {
+    if (!current) return current;
+    const next = structuredClone(current);
+    let parent: any = next;
+    for (const key of path.slice(0, -1)) {
+      if (!Object.hasOwn(parent, key) || parent[key] == null)
+        Object.defineProperty(parent, key, { value: {}, enumerable: true, configurable: true, writable: true });
+      parent = parent[key];
+    }
+    parent[path[path.length - 1]] = value;
     return next;
   });
+
   async function save() {
-    if (!draft) return;
+    if (!baseline || !draft || !dirty || inFlight.current) return;
+    inFlight.current = true;
     setSaving(true);
-    try { await api.put(`${API}/settings`, draft); notify.success(t("ui.seo_settings_saved")); reload(); }
-    catch (e) { notify.error((e as Error).message); }
-    finally { setSaving(false); }
+    function receive(saved: AdminSeoSettings, base: AdminSeoSettings) {
+      setBaseline(saved);
+      setDraft((current) => current ? rebaseSettings(saved, base, current) : saved);
+    }
+    try {
+      const saved = await api.put<AdminSeoSettings>(`${API}/settings`, { baseVersion: baseline._version, patch: changes });
+      receive(saved, draft);
+      notify.success(t("ui.seo_settings_saved"));
+    } catch (error) {
+      if (isConflict(error)) {
+        try {
+          const latest = await api.get<AdminSeoSettings>(`${API}/settings`);
+          receive(latest, baseline);
+          notify.error(t("ui.settings_conflict"));
+        } catch (reloadError) {
+          notify.error((reloadError as Error).message);
+        }
+      } else notify.error((error as Error).message);
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
   }
-  return { settings: draft, loading: loading && !draft, dirty, saving, patch, save, reset: () => data && setDraft(structuredClone(data)), reload };
+  return { settings: draft, loading: loading && !draft, dirty, saving, patch, save, reset: () => setDraft(baseline) };
 }
 
 /** Khung trang cài đặt: thẻ + thanh lưu dính dưới đáy khi có thay đổi. */
@@ -160,7 +193,7 @@ export function SettingsShell({ tabs, tab, onTab, dirty, saving, onSave, onReset
       {dirty && (
         <div className="ecx-savebar">
           <span>{t("ui.you_have_unsaved_changes")}</span>
-          <Button variant="secondary" onClick={onReset}>{t("ui.discard_changes")}</Button>
+          <Button variant="secondary" disabled={saving} onClick={onReset}>{t("ui.discard_changes")}</Button>
           <Button variant="primary" loading={saving} onClick={onSave}>{t("common.save_changes")}</Button>
         </div>
       )}

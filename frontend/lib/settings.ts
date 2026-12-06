@@ -5,7 +5,7 @@ export type AdvancedRobots = { maxSnippet?: number; maxImagePreview?: "none" | "
 export type ImageRef = { id?: number; url: string; width?: number; height?: number; alt?: string } | null;
 
 export interface TypeSettings {
-  title?: string; description?: string; noindex?: boolean; robots?: Robots | null;
+  title?: string; description?: string; noindex?: boolean | null; robots?: Robots | null;
   /** Schema mặc định của loại bài: Article | BlogPosting | NewsArticle | WebPage | none. */
   schemaType?: string;
   /** Ẩn hộp SEO trong trình soạn của loại này. */
@@ -95,3 +95,12 @@ export function taxonomySettings(s: SeoSettings | undefined, taxonomy: string): 
 }
 
 export const on = (s: SeoSettings | undefined, module: string, fallback = true) => s?.modules?.[module] ?? fallback;
+
+
+export function analyticsTags(settings: SeoSettings | undefined) {
+  if (!on(settings, "analytics", false)) return null;
+  const analytics = settings?.analytics;
+  const ga = analytics?.ga4 && /^G-[A-Z0-9]{4,20}$/i.test(analytics.ga4) ? analytics.ga4 : null;
+  const gtm = analytics?.gtm && /^GTM-[A-Z0-9]{4,20}$/i.test(analytics.gtm) ? analytics.gtm : null;
+  return ga || gtm ? { ga, gtm } : null;
+}

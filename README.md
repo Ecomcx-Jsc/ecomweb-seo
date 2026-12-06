@@ -2,13 +2,21 @@
 
 Plugin tối ưu tìm kiếm cho Ecomweb — một gói duy nhất, đủ tính năng.
 
+## Bản 1.6.0
+
+- Chặn vòng chuyển hướng và đích ngoài HTTP(S), kiểm tra cả quy tắc nhập và giữ query trước fragment. Nếu tham số trùng, ưu tiên giá trị đã khai báo ở đích.
+- Trang quản trị hiển thị mã HTTP thực tế. Core có hỗ trợ trạng thái mới trả đúng 301, 302, 307, 308, 410 hoặc 451. Core cũ trả 308 cho 301, 307 cho 302 và 404 cho 410/451.
+- Cài đặt đã lưu giữ đúng trạng thái noindex, phân loại sitemap và lựa chọn schema theo bài. Công tắc Analytics điều khiển thẻ GA4/GTM theo consent. Search Console vẫn dùng kết nối riêng.
+- Kiểm tra từ khoá theo quyền đọc. Phân tích website giới hạn ở cùng origin. Tạo chuyển hướng từ lỗi 404 cần cả hai quyền và chỉ xoá các dòng đã chuyển.
+- Cài đặt và sửa hàng loạt dùng mốc phiên bản để phát hiện xung đột. Các trang Chuyển hướng, 404, Phân tích và Sửa hàng loạt giữ menu và thanh trên khi dùng khổ rộng hoặc khung mặc định của core cũ.
+
 ## Tính năng
 
 - **Tiêu đề & Meta**: mẫu tiêu đề/mô tả theo từng loại trang (bài, trang, loại nội dung riêng, chuyên mục, thẻ, tác giả, lưu trữ ngày, tìm kiếm, 404, trang chủ) với biến `%title%`, `%sep%`, `%sitename%`, `%excerpt%`, `%category%`, `%currentyear%`…; robots nâng cao; canonical; tự noindex trang rỗng, phân trang, tìm kiếm, bài có mật khẩu.
 - **Hộp SEO khi soạn bài**: xem trước kết quả Google (máy tính/điện thoại), từ khoá chính + từ khoá phụ, điểm 0–100 cập nhật khi gõ (~30 tiêu chí), cảnh báo từ khoá đã dùng ở bài khác, chuyên mục chính, nội dung trụ cột, Open Graph / X (Twitter), schema riêng.
 - **Schema JSON-LD**: Organization/Person, WebSite + tìm kiếm, WebPage, Article, BreadcrumbList, ảnh chính; 15 loại schema thêm cho từng bài (FAQ, HowTo, Product, Service, Event, Recipe, Course, JobPosting, SoftwareApplication, Book, VideoObject, LocalBusiness, Person, tuỳ chỉnh); mẫu schema tự áp theo loại nội dung/chuyên mục.
 - **Sitemap**: chọn loại nội dung, loại trừ ID, ảnh, bỏ trang noindex/canonical nơi khác; `news-sitemap.xml` (Google News), `video-sitemap.xml`; sitemap HTML.
-- **Chuyển hướng**: 301/302/307/410/451; khớp chính xác, chứa, bắt đầu, kết thúc, biểu thức chính quy (`$1`); nhiều nguồn một đích; tự tạo khi đổi đường dẫn bài đã đăng; nhập/xuất CSV; kiểm tra đường dẫn.
+- **Chuyển hướng**: 301/302/307/308/410/451; khớp chính xác, chứa, bắt đầu, kết thúc, biểu thức chính quy (`$1`); nhiều nguồn một đích; tự tạo khi đổi đường dẫn bài đã đăng; nhập/xuất CSV; kiểm tra đường dẫn.
 - **Theo dõi 404**: ghi URL, lượt, trang dẫn tới (chế độ nâng cao: trình duyệt, IP); bỏ qua theo mẫu; tạo chuyển hướng từ danh sách.
 - **Breadcrumbs**, **SEO hình ảnh** (alt/title tự động), liên kết ngoài nofollow/tab mới, **robots.txt**, **llms.txt**.
 - **Xác minh website** (Google, Bing, Yandex, Baidu, Pinterest, Norton), **Google Analytics 4 / Tag Manager**, **Google Search Console** (lượt nhấp, hiển thị, vị trí, theo dõi từ khoá).
@@ -51,9 +59,12 @@ Tải gói `ecomcx-seo-<phiên bản>.zip` lên ở **Plugin › Tải plugin l�
 
 ## Phát triển
 
-Repo này là mã nguồn gốc. Ecomweb đi kèm một bản sao ở `plugins/ecomcx-seo` (đồng bộ từ đây khi phát hành); backend tham chiếu gói `Cms.Plugin.Sdk` ≥ 1.4.0 (feed `sdk/nuget` của Ecomweb, hoặc đặt `CMS_NUGET_FEED`):
+Repo này là mã nguồn gốc. Ecomweb đi kèm một bản sao ở `plugins/ecomcx-seo` (đồng bộ từ đây khi phát hành); backend tham chiếu gói NuGet `Ecomweb.Plugin.Sdk` (feed `sdk/nuget` của Ecomweb, hoặc đặt `CMS_NUGET_FEED`):
 
 ```bash
+npm run typecheck && npm test
+dotnet build backend
+dotnet test test/backend -p:RestoreConfigFile="$PWD/backend/nuget.config"
 npx github:Ecomcx-Jsc/ecomweb-sdk validate .   # manifest + locales (cú pháp ICU, khoá/biến khớp giữa vi và en)
 npx github:Ecomcx-Jsc/ecomweb-sdk pack .       # build backend + admin → dist/ecomcx-seo-<phiên bản>.zip
 # Trong repo Ecomweb (sau khi đồng bộ bản sao):
@@ -62,3 +73,5 @@ node tests/e2e/ecomcx-seo-ui.mjs              # kiểm thử giao diện admin (
 ```
 
 Cấu trúc: `backend/` (C#, .NET 10), `admin/src/` (React, trang quản trị + hộp SEO), `frontend/` (React Server Components cho website: meta, JSON-LD, shortcode, route), `plugin.json` (khai báo), `locales/{vi,en}.json` (bản dịch theo khoá, ICU MessageFormat — admin dùng `t()` từ `admin/src/i18n.ts`, backend dùng `Text.T("ecomcx-seo:khoá")`).
+
+Đặt `SEO_TEST_POSTGRES` tới PostgreSQL thử nghiệm để chạy thêm các ca API với dữ liệu thật. Mỗi ca tạo và dọn schema riêng.

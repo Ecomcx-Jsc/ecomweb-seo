@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AiIcon, Button, Card, Checkbox, EmptyState, Input, PageHeader, Select, Textarea, api, notify, useAi, useApi } from "@ecomcx/ecomweb-admin-sdk";
-import { META_KEY, type PostSeo } from "../../../frontend/lib/settings";
+import { META_KEY } from "../../../frontend/lib/settings";
 import { extract } from "../../../frontend/lib/text";
 import { Counter, Loading, SEO_AI, ScoreBadge, useContentTypes } from "../ui";
 import { t } from "../i18n";
+import { aiChangeBase, bulkUpdate, remainingBulkEdit, seoOf, type Edit, type PostVersion } from "../bulk-draft";
+import { isConflict } from "../settings-draft";
 
-interface Row { id: number; type: string; title: string; slug: string; status: string; link: string; meta?: Record<string, any> | null }
+interface Row extends PostVersion { id: number; type: string; title: string; slug: string; status: string; link: string }
 interface ListResponse { result: { items: Row[]; total: number; page: number; totalPages: number } }
-type Edit = Pick<PostSeo, "title" | "description"> & { keywords?: string; noindex?: boolean };
+type Draft = { base: PostVersion; edit: Edit; conflict?: boolean };
 
 const STATUS: Record<string, string> = { publish: t("bulk.published"), draft: t("bulk.draft"), pending: t("bulk.pending"), scheduled: t("bulk.scheduled"), private: t("bulk.private") };
 
@@ -19,17 +21,27 @@ export function BulkPage() {
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
-  const [edits, setEdits] = useState<Record<number, Edit>>({});
+  const [edits, setEdits] = useState<Record<number, Draft>>({});
   const [saving, setSaving] = useState(false);
+  const inFlight = useRef(false);
   const { data, reload } = useApi<ListResponse>(`/admin/posts?type=${type}&status=${status}&search=${encodeURIComponent(q)}&page=${page}&pageSize=25&meta=${META_KEY}&orderBy=date&order=desc`);
   const dirty = Object.keys(edits).length;
 
-  const seoOf = (r: Row): PostSeo => (r.meta?.[META_KEY] ?? {}) as PostSeo;
   const value = (r: Row): Edit => {
-    const s = seoOf(r);
-    return { title: s.title ?? "", description: s.description ?? "", keywords: (s.focusKeywords ?? []).join(", "), noindex: !!s.robots?.noindex, ...edits[r.id] };
+    const s = seoOf(edits[r.id]?.base ?? r);
+    return { title: s.title ?? "", description: s.description ?? "", keywords: (s.focusKeywords ?? []).join(", "), noindex: !!s.robots?.noindex, ...edits[r.id]?.edit };
   };
-  const edit = (id: number, patch: Partial<Edit>) => setEdits((e) => ({ ...e, [id]: { ...e[id], ...patch } }));
+  const edit = (row: Row, patch: Edit) => setEdits((all) => {
+    const draft = all[row.id] ?? { base: row, edit: {} };
+    return { ...all, [row.id]: { ...draft, edit: { ...draft.edit, ...patch } } };
+  });
+  async function refreshConflict(id: number) {
+    if (inFlight.current) return;
+    try {
+      const base = await api.get<Row>(`/admin/posts/${id}`);
+      setEdits((all) => all[id]?.conflict ? { ...all, [id]: { ...all[id], base, conflict: false } } : all);
+    } catch (error) { notify.error((error as Error).message); }
+  }
   const rows = (data?.result.items ?? []).filter((r) => {
     const s = seoOf(r);
     if (filter === "noDescription") return !s.description;
@@ -44,8 +56,8 @@ export function BulkPage() {
   async function aiField(r: Row, field: "title" | "description" | "keywords") {
     const post = await api.get<{ content?: unknown }>(`/admin/posts/${r.id}`);
     const text = `${r.title}\n\n${extract(post.content as any).text}`.slice(0, 6000);
-    if (field === "keywords") edit(r.id, { keywords: (await ai.ask("Suggest 3 to 5 SEO focus keywords for this page, in the page language. One line, comma separated, no numbering, no quotes. Most important first.", text)).trim().replace(/\n/g, ", ") });
-    else edit(r.id, { [field]: (await ai.run(field === "title" ? "title" : "seo_description", text, SEO_AI)).trim().replace(/^["“]|["”]$/g, "") });
+    if (field === "keywords") edit(r, { keywords: (await ai.ask("Suggest 3 to 5 SEO focus keywords for this page, in the page language. One line, comma separated, no numbering, no quotes. Most important first.", text)).trim().replace(/\n/g, ", ") });
+    else edit(r, { [field]: (await ai.run(field === "title" ? "title" : "seo_description", text, SEO_AI)).trim().replace(/^["“]|["”]$/g, "") });
   }
   async function aiOne(r: Row, field: "title" | "description" | "keywords" = "description") {
     setAiRow(`${r.id}:${field}`);
@@ -56,21 +68,21 @@ export function BulkPage() {
   const [applying, setApplying] = useState(false);
   async function aiMissing() {
     setAiRow("all");
-    const items: Array<{ kind: string; target: string; label: string; after: unknown }> = [];
+    const items: Array<{ kind: string; target: string; label: string; after: unknown; base: ReturnType<typeof aiChangeBase> }> = [];
     const shown: Array<{ title: string; description: string; keywords: string }> = [];
     try {
       // Bài thiếu mô tả HOẶC từ khoá chính: điền cả hai; từ khoá có trước để mô tả dùng được
       for (const r of rows.filter((x) => !value(x).description || !value(x).keywords).slice(0, 10)) {
-        const post = await api.get<{ content?: unknown }>(`/admin/posts/${r.id}`);
-        const text = `${r.title}\n\n${extract(post.content as any).text}`.slice(0, 6000);
-        const cur = value(r);
-        const seo = seoOf(r);
+        const post = await api.get<Row & { content?: unknown }>(`/admin/posts/${r.id}`);
+        const text = `${post.title}\n\n${extract(post.content as any).text}`.slice(0, 6000);
+        const cur = { description: seoOf(post).description, keywords: seoOf(post).focusKeywords?.join(", "), ...edits[r.id]?.edit };
+        const seo = seoOf(post);
         let keywords = "";
         if (!cur.keywords) keywords = (await ai.ask("Suggest 3 to 5 SEO focus keywords for this page, in the page language. One line, comma separated, no numbering, no quotes. Most important first.", text)).trim().replace(/\n/g, ", ");
         const kws = keywords ? [...new Set(keywords.split(",").map((x) => x.trim()).filter(Boolean))].slice(0, 5) : undefined;
         const description = cur.description ? "" : (await ai.run("seo_description", text, SEO_AI)).trim().replace(/^["“]|["”]$/g, "");
         if (!description && !kws) continue;
-        items.push({ kind: "post.update", target: String(r.id), label: r.title || `#${r.id}`, after: { meta: { [META_KEY]: { ...seo, ...(description ? { description } : {}), ...(kws ? { focusKeywords: kws } : {}) } } } });
+        items.push({ kind: "post.update", target: String(r.id), label: r.title || `#${r.id}`, base: aiChangeBase(post), after: { meta: { [META_KEY]: { ...seo, ...(description ? { description } : {}), ...(kws ? { focusKeywords: kws } : {}) } } } });
         shown.push({ title: r.title || `#${r.id}`, description, keywords: kws?.join(", ") ?? "" });
       }
       if (items.length) {
@@ -84,43 +96,59 @@ export function BulkPage() {
     if (!review) return;
     setApplying(true);
     try {
-      await api.post(`/admin/changesets/${review.id}/${apply ? "apply" : "reject"}`, {});
-      notify.success(apply ? t("bulk.ai_applied") : t("bulk.ai_rejected"));
+      const result = await api.post<{ items?: Array<{ label: string; status: string; error?: string }> }>(
+        `/admin/changesets/${review.id}/${apply ? "apply" : "reject"}`, {});
+      const failures = apply ? result.items?.filter((item) => item.status === "failed") ?? [] : [];
+      if (failures.length) notify.error(t("bulk.ai_apply_failed", { rows: failures.map((item) => item.label).join(", ") }));
+      else notify.success(apply ? t("bulk.ai_applied") : t("bulk.ai_rejected"));
       setReview(null); reload();
     } catch (e) { notify.error((e as Error).message); } finally { setApplying(false); }
   }
 
   function guard(fn: () => void) {
+    if (inFlight.current) return;
     if (dirty && !confirm(t("bulk.discard_unsaved_changes"))) return;
     setEdits({}); fn();
   }
   async function saveAll() {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setSaving(true);
     let ok = 0;
     const failed: number[] = [];
-    for (const [id, e] of Object.entries(edits)) {
-      const row = data?.result.items.find((r) => r.id === Number(id));
-      if (!row) continue;
-      const cur = seoOf(row);
-      const next: PostSeo = { ...cur };
-      if (e.title !== undefined) next.title = e.title.trim() || undefined;
-      if (e.description !== undefined) next.description = e.description.trim() || undefined;
-      if (e.keywords !== undefined) next.focusKeywords = [...new Set(e.keywords.split(",").map((x) => x.trim()).filter(Boolean))].slice(0, 5);
-      if (e.noindex !== undefined) next.robots = { ...(cur.robots ?? {}), noindex: e.noindex };
-      try { await api.put(`/admin/posts/${id}`, { meta: { [META_KEY]: next } }); ok++; }
-      catch { failed.push(Number(id)); }
+    try {
+      for (const [idText, draft] of Object.entries(edits)) {
+        if (draft.conflict) continue;
+        const id = Number(idText);
+        try {
+          const saved = await api.put<Row>(`/admin/posts/${id}`, bulkUpdate(draft.base, draft.edit));
+          ok++;
+          setEdits((all) => {
+            const current = all[id];
+            if (!current) return all;
+            const next = { ...all };
+            const pending = remainingBulkEdit(draft.edit, current.edit);
+            if (Object.keys(pending).length) next[id] = { base: saved, edit: pending };
+            else delete next[id];
+            return next;
+          });
+        } catch (error) {
+          if (isConflict(error)) setEdits((all) => all[id] ? { ...all, [id]: { ...all[id], conflict: true } } : all);
+          else failed.push(id);
+        }
+      }
+      if (failed.length) notify.error(t("bulk.couldn_t_save_posts", { count: failed.length, failed: failed.map((id) => `#${id}`).join(", ") }));
+      if (ok) { notify.success(t("bulk.saved_posts", { ok })); reload(); }
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
     }
-    setSaving(false);
-    setEdits((e) => Object.fromEntries(Object.entries(e).filter(([id]) => failed.includes(Number(id)))));
-    if (failed.length) notify.error(t("bulk.couldn_t_save_posts", { count: failed.length, failed: failed.map((x) => `#${x}`).join(", ") }));
-    if (ok) notify.success(t("bulk.saved_posts", { ok }));
-    reload();
   }
 
   return (
     <>
       <PageHeader title={t("bulk.bulk_seo_editor")} description={t("bulk.quickly_edit_seo_titles_descriptions")}
-        actions={<Button variant="primary" loading={saving} disabled={!dirty} onClick={saveAll}>{dirty ? t("bulk.save_posts", { dirty }) : t("common.save_changes")}</Button>} />
+        actions={<Button variant="primary" loading={saving} disabled={!Object.values(edits).some((draft) => !draft.conflict)} onClick={saveAll}>{dirty ? t("bulk.save_posts", { dirty }) : t("common.save_changes")}</Button>} />
       {review && (
         <Card title={t("bulk.ai_review_title", { count: review.items.length })}>
           <ul style={{ margin: "0 0 12px", paddingLeft: 18 }}>
@@ -163,23 +191,27 @@ export function BulkPage() {
                       <td>
                         <a className="ecx-link" href={`#/content/${r.type}/${r.id}`}><strong>{r.title || t("bulk.no_title")}</strong></a>
                         <div className="ecx-muted ecx-trunc" style={{ maxWidth: 240 }}>{r.link}</div>
+                        {edits[r.id]?.conflict && <div role="alert">
+                          <div>{t("bulk.row_conflict")}</div>
+                          <Button size="sm" variant="secondary" disabled={saving} onClick={() => void refreshConflict(r.id)}>{t("bulk.refresh_conflict")}</Button>
+                        </div>}
                         {r.status !== "publish" && <div className="ecx-muted">{STATUS[r.status] ?? r.status}</div>}
                       </td>
                       <td>
-                        <Input value={v.title} placeholder={r.title} onChange={(e) => edit(r.id, { title: e.target.value })} />
+                        <Input value={v.title} placeholder={r.title} onChange={(e) => edit(r, { title: e.target.value })} />
                         <Counter value={v.title || r.title} min={30} max={60} />
                         {ai.enabled && <Button icon={<AiIcon />} size="sm" variant="ghost" loading={aiRow === `${r.id}:title`} onClick={() => void aiOne(r, "title")}>{t("bulk.ai_fill")}</Button>}
                       </td>
                       <td>
-                        <Textarea rows={2} value={v.description} onChange={(e) => edit(r.id, { description: e.target.value })} />
+                        <Textarea rows={2} value={v.description} onChange={(e) => edit(r, { description: e.target.value })} />
                         <Counter value={v.description ?? ""} min={120} max={160} />
                         {ai.enabled && <Button icon={<AiIcon />} size="sm" variant="ghost" loading={aiRow === `${r.id}:description`} onClick={() => void aiOne(r)}>{t("bulk.ai_fill")}</Button>}
                       </td>
                       <td>
-                        <Input value={v.keywords} placeholder={t("bulk.comma_separated")} onChange={(e) => edit(r.id, { keywords: e.target.value })} />
+                        <Input value={v.keywords} placeholder={t("bulk.comma_separated")} onChange={(e) => edit(r, { keywords: e.target.value })} />
                         {ai.enabled && <Button icon={<AiIcon />} size="sm" variant="ghost" loading={aiRow === `${r.id}:keywords`} onClick={() => void aiOne(r, "keywords")}>{t("bulk.ai_fill")}</Button>}
                       </td>
-                      <td><Checkbox checked={!!v.noindex} onChange={(c) => edit(r.id, { noindex: c })} /></td>
+                      <td><Checkbox checked={!!v.noindex} onChange={(c) => edit(r, { noindex: c })} /></td>
                     </tr>
                   );
                 })}

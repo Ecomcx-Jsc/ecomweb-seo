@@ -1,4 +1,3 @@
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using Cms.Plugin.Sdk;
 using Cms.Plugin.Sdk.Contracts;
@@ -44,7 +43,7 @@ public static class Monitor404
             var uri = SeoSettings.Bool(cfg["ignoreQuery"], true) ? e.Path.Split('?')[0] : e.Path;
             if (uri.Length > 1000 || Ignored(uri, SeoSettings.Strings(cfg["ignore"]))) return;
             var db = h.Services.GetRequiredService<IDbConnectionFactory>();
-            if (await Redirects.IsGoneAsync(db, uri, h.CancellationToken)) return; // 410/451 là chủ ý, không phải link hỏng
+            if (await Redirects.IsGoneAsync(db, uri, await Redirects.SiteAsync(h.Services.GetRequiredService<IOptionStore>(), h.CancellationToken), h.CancellationToken)) return; // 410/451 là chủ ý, không phải link hỏng
             var advanced = SeoSettings.Str(cfg["mode"], "simple") == "advanced";
             await using var conn = await db.OpenAsync(h.CancellationToken);
             await Db.ExecAsync(conn, $"""
@@ -75,7 +74,7 @@ public static class Monitor404
                 var items = await Db.QueryAsync(conn, $"select id, uri, hits, referer, user_agent, ip, first_seen, last_seen from {Table} {where} order by {order} limit 50 offset @o",
                     r => new NotFoundRow(r.GetInt64(0), r.GetString(1), r.GetInt64(2), r.Str(3), r.Str(4), r.Str(5), r.GetFieldValue<DateTimeOffset>(6), r.GetFieldValue<DateTimeOffset>(7)),
                     ct, [.. args, ("o", (p - 1) * 50)]);
-                return Results.Ok(new { items, total, hits, today, page = p, totalPages = (int)Math.Ceiling(total / 50.0) });
+                return Results.Ok(new { items, total, hits, today, page = p, totalPages = (int)Math.Ceiling(total / 50.0), statusCodes = Redirects.StatusCodes() });
             }).RequireCapability(Caps.Monitor404);
 
             r.MapPost("/404/delete", async (BulkInput input, IDbConnectionFactory db, CancellationToken ct) =>
@@ -93,24 +92,42 @@ public static class Monitor404
             }).RequireCapability(Caps.Monitor404);
 
             // Tạo một quy tắc chuyển hướng gom các URL 404 đã chọn, rồi xoá chúng khỏi danh sách
-            r.MapPost("/404/redirect", async (NotFoundRedirectInput input, IDbConnectionFactory db, IHookBus hooks, CancellationToken ct) =>
+            r.MapPost("/404/redirect", async (NotFoundRedirectInput input, IDbConnectionFactory db, IOptionStore options, IHookBus hooks, CancellationToken ct) =>
             {
-                if (!Redirects.Types.Contains(input.Type)) return Results.BadRequest();
+                var site = await Redirects.SiteAsync(options, ct);
                 await using var conn = await db.OpenAsync(ct);
-                var uris = await Db.QueryAsync(conn, $"select uri from {Table} where id = any(@ids)", r => r.GetString(0), ct, ("ids", input.Ids.Take(500).ToArray()));
-                if (uris.Count == 0) return Results.NotFound();
-                var target = input.Target?.Trim() ?? "";
-                if (input.Type is not (410 or 451) && !target.StartsWith('/') && !Uri.TryCreate(target, UriKind.Absolute, out _))
-                    return Results.Json(new { title = Text.T("ecomcx-seo:monitor404.invalid_data"), errors = new { target = new[] { Text.T("ecomcx-seo:monitor404.the_target_must_be_a") } } }, statusCode: 422);
-                var sources = uris.Where(u => Redirects.Normalize(u) != Redirects.Normalize(target)).Select(u => new RedirectSource(Redirects.Normalize(u))).ToList();
-                if (sources.Count == 0) return Results.Json(new { title = Text.T("ecomcx-seo:monitor404.source_and_target_are_the") }, statusCode: 422);
-                var id = await Db.ScalarAsync<long>(conn, $"insert into {Redirects.Table} (sources, target, type, notes) values (@s::jsonb, @t, @ty, @n) returning id", ct,
-                    ("s", JsonSerializer.Serialize(sources, SeoSettings.Json)), ("t", target), ("ty", input.Type), ("n", Text.T("ecomcx-seo:monitor404.created_from_404_monitor")));
-                await Db.ExecAsync(conn, $"delete from {Table} where id = any(@ids)", ct, ("ids", input.Ids.Take(500).ToArray()));
+                await using var tx = await Redirects.BeginWriteAsync(conn, ct);
+                var rows = await Db.QueryAsync(conn, $"select id, uri from {Table} where id = any(@ids) order by id for update",
+                    r => (Id: r.GetInt64(0), Uri: r.GetString(1)), ct, ("ids", input.Ids.Take(500).ToArray()));
+                if (rows.Count == 0) return Results.NotFound();
+
+                var rules = Redirects.ActiveRules(await Redirects.ReadRowsAsync(conn, ct, activeOnly: true));
+                var template = new RedirectInput([], input.Target, input.Type, Notes: Text.T("ecomcx-seo:monitor404.created_from_404_monitor"));
+                var accepted = ValidSources(rows, template, rules, site);
+                var redirect = template with { Sources = accepted.Select(x => x.Source).Distinct().ToList() };
+                if (Redirects.Validate(redirect, rules, site) is { } err) return err;
+
+                var id = await Redirects.InsertAsync(conn, redirect, ct);
+                await Db.ExecAsync(conn, $"delete from {Table} where id = any(@ids)", ct, ("ids", accepted.Select(row => row.Id).ToArray()));
+                await tx.CommitAsync(ct);
                 await Redirects.ChangedAsync(hooks, ct);
-                return Results.Ok(new { id, sources = sources.Count });
-            }).RequireCapability(Caps.Monitor404);
+                return Results.Ok(new { id, sources = redirect.Sources.Count });
+            }).RequireCapability(Caps.Monitor404).RequireCapability(Caps.Redirects);
         });
+    }
+
+    internal static List<(long Id, RedirectSource Source)> ValidSources(IEnumerable<(long Id, string Uri)> rows,
+        RedirectInput template, IReadOnlyList<RedirectRule> rules, Uri? site)
+    {
+        var accepted = new List<(long, RedirectSource)>();
+        foreach (var row in rows)
+        {
+            if (!row.Uri.StartsWith('/') || !RedirectMatching.IsTarget(row.Uri)) continue;
+            var source = new RedirectSource(Redirects.Normalize(row.Uri));
+            if (Redirects.Validate(template with { Sources = [source] }, rules, site) is null)
+                accepted.Add((row.Id, source));
+        }
+        return accepted;
     }
 
     /// <summary>Mẫu bỏ qua: chứa chuỗi, hoặc "re:" + biểu thức chính quy (vd re:^/old-).</summary>

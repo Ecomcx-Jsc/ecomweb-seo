@@ -134,23 +134,24 @@ export function SeoBox(props: MetaBoxProps) {
   const link = slugNow && link0 && link0 !== "/" ? link0.replace(/[^/]*(\/?)$/, `${slugNow}$1`) : link0;
   const url = (props.siteUrl ?? site.url) + link;
 
+  const countLinks = !!settings && settings.modules?.linkCounter !== false;
   const result = useMemo(() => analyze({
     keyword: kw, title, description, slug: props.post.slug ?? "", content: props.content as any, siteUrl: props.siteUrl ?? site.url,
-    usedByOther: usedBy ? usedBy.used : null,
-  }), [kw, title, description, props.post.slug, props.content, props.siteUrl, site.url, usedBy]);
+    usedByOther: usedBy ? usedBy.used : null, countLinks,
+  }), [kw, title, description, props.post.slug, props.content, props.siteUrl, site.url, usedBy, countLinks]);
 
   // Lưu điểm cùng bài (không đánh dấu "Chưa lưu") để danh sách bài và bảng điều khiển hiển thị
   const last = useRef<string>("");
   useEffect(() => {
-    // Bài đã có: chờ nội dung tải xong mới chấm; bài mới chưa gõ nội dung vẫn chấm (tiêu đề, mô tả, đường dẫn)
-    if (props.post.id && props.content === undefined) return;
-    const score = result.score;
-    const sig = `${score}|${result.links.internal}|${result.links.external}`;
+    if (!settings || (props.post.id && props.content === undefined)) return;
+    const { score, links } = result;
+    const sig = countLinks ? `${score}|${links.internal}|${links.external}` : String(score);
     if (sig === last.current) return;
     last.current = sig;
-    if (seo.score !== score || seo.links?.internal !== result.links.internal || seo.links?.external !== result.links.external)
-      props.setMeta(META_KEY, { ...props.meta[META_KEY], score, links: result.links }, { silent: true });
-  }, [kw, result.score, result.links.internal, result.links.external, props.content]);
+    const changedLinks = countLinks && (seo.links?.internal !== links.internal || seo.links?.external !== links.external);
+    if (seo.score !== score || changedLinks)
+      props.setMeta(META_KEY, { ...props.meta[META_KEY], score, ...(countLinks ? { links } : {}) }, { silent: true });
+  }, [settings, countLinks, result, props.content]);
 
   const [open, setOpen] = useState<Record<string, boolean>>({ basic: true });
   const host = (() => { try { return new URL(url).host; } catch { return ""; } })();
@@ -162,7 +163,9 @@ export function SeoBox(props: MetaBoxProps) {
     <div className="ecx-box">
       <div className="ecx-box-head">
         <ScoreBadge score={result.score} size="lg" />
-        <div><strong>{kw ? t("seoBox.seo_score") : t("seoBox.no_focus_keyword_yet")}</strong><div className="ecx-muted">{t("seoBox.words_internal_links_external_links", { wordCount: result.wordCount, internal: result.links.internal, external: result.links.external })}</div></div>
+        <div><strong>{kw ? t("seoBox.seo_score") : t("seoBox.no_focus_keyword_yet")}</strong><div className="ecx-muted">{countLinks
+          ? t("seoBox.words_internal_links_external_links", { wordCount: result.wordCount, internal: result.links.internal, external: result.links.external })
+          : t("seoBox.word_count", { wordCount: result.wordCount })}</div></div>
       </div>
       <Tabs value={tab} onChange={setTab} items={[{ value: "general", label: t("common.general") }, { value: "advanced", label: t("seoBox.advanced") }, { value: "social", label: t("seoBox.social") }, { value: "schema", label: t("seoBox.schema") }]} />
       <div style={{ paddingTop: 14 }}>

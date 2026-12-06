@@ -9,8 +9,9 @@
     <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="EcomcxSeo.Tests" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Ecomweb.Plugin.Sdk" Version="1.13.0">
+    <PackageReference Include="Ecomweb.Plugin.Sdk" Version="1.19.0">
       <Private>false</Private>
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
