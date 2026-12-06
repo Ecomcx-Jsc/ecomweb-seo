@@ -51,7 +51,7 @@ public static class SeoSettings
       "webmaster": { "google": "", "bing": "", "baidu": "", "yandex": "", "pinterest": "", "norton": "", "custom": "" },
       "analytics": { "ga4": "", "gtm": "", "serviceAccount": "", "searchConsoleProperty": "" },
       "sitemap": {
-        "includeImages": true, "excludePosts": [], "excludeTerms": [], "postTypes": {}, "taxonomies": { "post_tag": false },
+        "includeImages": true, "perPage": 200, "excludePosts": [], "excludeTerms": [], "postTypes": {}, "taxonomies": { "post_tag": false },
         "news": { "postTypes": ["post"], "publicationName": "", "excludeTerms": [] },
         "video": { "postTypes": ["post", "page"] }
       },

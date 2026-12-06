@@ -31,7 +31,10 @@ export function SitemapPage() {
           <Card>
             {tab === "general" && (<>
               <Row label={t("sitemap.sitemap_address")} help={t("sitemap.submit_this_address_in_google")}>
-                <div className="ecx-grid" style={{ gap: 4 }}>{link("/sitemap.xml")}</div>
+                <div className="ecx-grid" style={{ gap: 4 }}>{link("/sitemap_index.xml")}</div>
+              </Row>
+              <Row label={t("sitemap.per_page")} help={t("sitemap.per_page_help")}>
+                <Input type="number" min={50} max={5000} style={{ width: 140 }} value={s.sitemap.perPage ?? 200} onChange={(e) => st.patch(["sitemap", "perPage"], Number(e.target.value))} />
               </Row>
               <Row label={t("sitemap.image")}><Checkbox checked={s.sitemap.includeImages} onChange={(v) => st.patch(["sitemap", "includeImages"], v)} label={t("sitemap.add_featured_images_and_images")} /></Row>
               <Row label={t("sitemap.exclude_posts")} help={t("sitemap.post_page_ids_comma_separated")}>
