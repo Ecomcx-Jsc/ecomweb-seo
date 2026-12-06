@@ -1,7 +1,7 @@
 import { getPosts, getTerms, Link, type Post, type ShortcodeProps, type Site } from "@ecomcx/ecomweb-theme-sdk";
 import { seoSettings } from "./lib/page";
 import type { PostSeo } from "./lib/settings";
-import { extract, fold } from "./lib/text";
+import { anchorHeadings } from "./lib/text";
 import { words } from "./lib/words";
 
 /** Breadcrumbs ([ecx_breadcrumbs]) — đồng bộ với BreadcrumbList trong JSON-LD. */
@@ -21,14 +21,12 @@ export function Breadcrumbs({ crumbs, separator, prefix }: { crumbs: Array<{ nam
   );
 }
 
-/** id của tiêu đề giống cách lõi sinh (chữ không dấu nối bằng "-"). */
-const headingId = (text: string) => fold(text).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-
 /** Mục lục [ecx_toc levels="2,3" title="Mục lục"]. */
 export function Toc({ attrs, post, site }: ShortcodeProps) {
   if (!post?.content) return null;
   const levels = (attrs.levels ?? "2,3").split(",").map((x) => Number(x.trim())).filter((x) => x >= 1 && x <= 6);
-  const heads = extract(post.content as any).headings.filter((h) => levels.includes(h.level) && h.text);
+  // Same anchors as the rendered headings (post.blocks filter): duplicates get "-2", "-3"…
+  const heads = anchorHeadings(((post.content as any)?.blocks ?? []) as any[]).headings.filter((h) => levels.includes(h.level) && h.text);
   if (heads.length < 2) return null;
   const min = Math.min(...heads.map((h) => h.level));
   return (
@@ -36,7 +34,7 @@ export function Toc({ attrs, post, site }: ShortcodeProps) {
       <details open={attrs.collapsed !== "true"}>
         <summary className="ecx-toc-title">{attrs.title ?? words(site).toc}</summary>
         <ol>
-          {heads.map((h, i) => <li key={i} style={{ marginLeft: `${(h.level - min) * 1.2}em` }}><a href={`#${headingId(h.text)}`}>{h.text}</a></li>)}
+          {heads.map((h, i) => <li key={i} style={{ marginLeft: `${(h.level - min) * 1.2}em` }}><a href={`#${h.id}`}>{h.text}</a></li>)}
         </ol>
       </details>
     </nav>
