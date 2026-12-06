@@ -43,8 +43,8 @@ public static partial class Monitor404
     internal static bool IsBot(string? userAgent) => userAgent is { Length: > 0 } ua && BotAgent().IsMatch(ua);
 
     /// <summary>
-    /// Counts one 404 in memory. Bots: the first hit of a URL in each batch is always kept (so new broken links
-    /// still show up); later ones are sampled 1 in 10 and counted ×10.
+    /// Counts one 404 in memory. Bots: the first 10 hits of a URL in each batch are counted exactly (new broken links
+    /// still show up with true small counts); after that bot hits are sampled 1 in 10 and counted ×10.
     /// </summary>
     internal static void Record(string uri, string? referer, string? userAgent, string? ip, bool sampledBot, IServiceScopeFactory scopes)
     {
@@ -54,7 +54,8 @@ public static partial class Monitor404
     internal static void Record(string uri, string? referer, string? userAgent, string? ip, bool sampledBot, Func<Task> flush)
     {
         long weight = 1;
-        if (sampledBot && Buffer.ContainsKey(uri))
+        // Small counts stay exact: sampling starts once a URL has had 10 hits in this batch
+        if (sampledBot && Buffer.TryGetValue(uri, out var seen) && Interlocked.Read(ref seen.Hits) >= BotSample)
         {
             if (Random.Shared.Next(BotSample) != 0) return;
             weight = BotSample;

@@ -104,6 +104,7 @@ public class PluginApiTests
         Task Flush() { Interlocked.Increment(ref flushes); return Task.CompletedTask; }
         for (var i = 0; i < 5; i++) Monitor404.Record("/missing", "https://ref.example/", null, null, false, Flush);
         for (var i = 0; i < 2000; i++) Monitor404.Record("/bot-target", null, null, null, true, Flush);
+        for (var i = 0; i < 4; i++) Monitor404.Record("/rare-bot", null, null, null, true, Flush);
         await Monitor404.FlushAsync(db, options, CancellationToken.None);
         await host.SqlAsync($"insert into {Monitor404.Table} (uri, hits, first_seen, last_seen) values ('/ancient', 3, now() - interval '400 days', now() - interval '400 days')");
         Monitor404.Record("/missing", null, null, null, false, Flush);
@@ -114,8 +115,9 @@ public class PluginApiTests
         var list = (await admin.GetFromJsonAsync<JsonObject>("/404?sort=hits"))!;
         var rows = list["items"]!.AsArray().ToDictionary(r => r!["uri"]!.GetValue<string>(), r => r!["hits"]!.GetValue<long>());
         Assert.Equal(6, rows["/missing"]);
-        Assert.InRange(rows["/bot-target"], 1000, 3500); // 1 + ~1999/10 samples ×10
+        Assert.InRange(rows["/bot-target"], 1000, 3500); // 10 exact + ~1990/10 samples ×10
         Assert.False(rows.ContainsKey("/ancient"));
+        Assert.Equal(4, rows["/rare-bot"]);
         Assert.Equal("https://ref.example/", list["items"]!.AsArray().First(r => r!["uri"]!.GetValue<string>() == "/missing")!["referer"]!.GetValue<string>());
         Assert.True(Monitor404.IsBot("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"));
         Assert.False(Monitor404.IsBot("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1"));
