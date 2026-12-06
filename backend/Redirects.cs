@@ -49,7 +49,7 @@ public static class Redirects
         else GoneStatusCode.SetValue(request, status);
     }
 
-    private static volatile List<RedirectRule>? _rules;
+    private static volatile RuleIndex? _rules;
     private static DateTimeOffset _loadedAt;
     private static readonly SemaphoreSlim LoadLock = new(1, 1);
     public static void Invalidate() => _rules = null;
@@ -349,7 +349,7 @@ public static class Redirects
     internal static async Task<Uri?> SiteAsync(IOptionStore options, CancellationToken ct) =>
         RedirectMatching.WebUri(await IndexNow.SiteUrlAsync(options, ct));
 
-    private static async Task<List<RedirectRule>> RulesAsync(IDbConnectionFactory db, CancellationToken ct, bool force = false)
+    private static async Task<RuleIndex> RulesAsync(IDbConnectionFactory db, CancellationToken ct, bool force = false)
     {
         var cached = _rules;
         if (!force && cached is not null && DateTimeOffset.UtcNow - _loadedAt < TimeSpan.FromSeconds(30)) return cached;
@@ -358,7 +358,7 @@ public static class Redirects
         {
             if (!force && _rules is { } again && DateTimeOffset.UtcNow - _loadedAt < TimeSpan.FromSeconds(30)) return again;
             await using var conn = await db.OpenAsync(ct);
-            var rules = ActiveRules(await ReadRowsAsync(conn, ct, activeOnly: true));
+            var rules = new RuleIndex(ActiveRules(await ReadRowsAsync(conn, ct, activeOnly: true)));
             _rules = rules;
             _loadedAt = DateTimeOffset.UtcNow;
             return rules;

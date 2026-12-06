@@ -119,3 +119,36 @@ public class RedirectsTests
 
     private static RedirectRule Rule(long id, string from, string to) => Redirects.ToRule(id, new([new(from)], to));
 }
+
+public class RedirectIndexTests
+{
+    private static readonly Uri Site = new("https://shop.example");
+
+    [Fact]
+    public void IndexedLookupPicksTheSameRuleAsAScanInRuleOrder()
+    {
+        var rules = new List<RedirectRule>
+        {
+            Redirects.ToRule(1, new([new("/shop", "start")], "/store")),
+            Redirects.ToRule(2, new([new("/shop/sale")], "/sale")),
+            Redirects.ToRule(3, new([new("/Blog", "exact", IgnoreCase: false)], "/journal")),
+            Redirects.ToRule(4, new([new("/blog")], "/news")),
+            Redirects.ToRule(5, new([new("old", "contains")], "/archive")),
+            Redirects.ToRule(6, new([new("^/p/(\\d+)$", "regex")], "/post/$1")),
+            Redirects.ToRule(7, new([new("/DOCS", "start")], "/help")),
+        };
+        for (var i = 8; i < 2000; i++) rules.Add(Redirects.ToRule(i, new([new($"/page-{i}")], $"/target-{i}")));
+        var index = new RuleIndex(rules);
+        foreach (var path in new[] { "/shop/sale", "/blog", "/Blog", "/BLOG", "/the-old-page", "/p/42", "/docs/install", "/page-1500", "/page-15000", "/nothing" })
+        {
+            var scanned = RedirectMatching.Resolve(rules, path, Site);
+            var indexed = RedirectMatching.Resolve(index, path, Site);
+            Assert.Equal(scanned?.Rule.Id, indexed?.Rule.Id);
+            Assert.Equal(scanned?.Target, indexed?.Target);
+        }
+        Assert.Equal(1, RedirectMatching.Resolve(index, "/shop/sale", Site)!.Value.Rule.Id);
+        Assert.Equal(3, RedirectMatching.Resolve(index, "/Blog", Site)!.Value.Rule.Id);
+        Assert.Equal(7, RedirectMatching.Resolve(index, "/docs/x", Site)!.Value.Rule.Id);
+        Assert.Equal(1500, RedirectMatching.Resolve(index, "/page-1500", Site)!.Value.Rule.Id);
+    }
+}

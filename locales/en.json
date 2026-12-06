@@ -1015,5 +1015,9 @@
  "ui.previous_page": "Previous page",
  "ui.next_page": "Next page",
  "analysis.scope_all": "Checked {total} published items ({types})",
- "analysis.scope_sampled": "Checked the {checked} most recent of {total} published items ({types})"
+ "analysis.scope_sampled": "Checked the {checked} most recent of {total} published items ({types})",
+ "settings.keep_404_for": "Keep for (days)",
+ "settings.keep_404_for_help": "URLs not seen again within this many days are removed. 0 keeps them forever.",
+ "settings.sample_bots": "Sample bot traffic",
+ "settings.sample_bots_help": "Repeat hits from bots (Googlebot, scanners…) are counted 1 in 10 to cut database writes"
 }

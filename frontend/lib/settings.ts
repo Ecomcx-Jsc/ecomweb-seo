@@ -61,7 +61,7 @@ export interface SeoSettings {
   indexNow: { key: string; postTypes: string[]; autoSubmit: boolean };
   schema: { templates: SchemaTemplate[] };
   redirections?: { autoOnSlugChange: boolean; defaultType: number; keepQuery: boolean };
-  monitor404?: { mode: "simple" | "advanced"; limit: number; ignore: string[]; ignoreQuery: boolean };
+  monitor404?: { mode: "simple" | "advanced"; limit: number; maxAgeDays?: number; sampleBots?: boolean; ignore: string[]; ignoreQuery: boolean };
 }
 
 /** SEO riêng của một bài/trang (post.meta._ecx_seo). */

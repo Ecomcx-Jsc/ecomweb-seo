@@ -1015,5 +1015,9 @@
  "ui.previous_page": "Trang trước",
  "ui.next_page": "Trang sau",
  "analysis.scope_all": "Đã kiểm tra {total} bài đã đăng ({types})",
- "analysis.scope_sampled": "Đã kiểm tra {checked}/{total} bài đăng gần nhất ({types})"
+ "analysis.scope_sampled": "Đã kiểm tra {checked}/{total} bài đăng gần nhất ({types})",
+ "settings.keep_404_for": "Giữ trong (ngày)",
+ "settings.keep_404_for_help": "Tự xoá URL 404 không gặp lại sau số ngày này. 0 = giữ mãi.",
+ "settings.sample_bots": "Lấy mẫu lượt từ bot",
+ "settings.sample_bots_help": "Bot (Googlebot, công cụ quét…) chỉ đếm 1/10 lượt lặp lại để giảm ghi vào cơ sở dữ liệu"
 }

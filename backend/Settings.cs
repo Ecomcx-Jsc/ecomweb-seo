@@ -61,7 +61,7 @@ public static class SeoSettings
       },
       "imageSeo": { "addMissingAlt": true, "altFormat": "%filename%", "addMissingTitle": true, "titleFormat": "%title% %count(title)%", "onUpload": true, "caseChange": "none" },
       "redirections": { "autoOnSlugChange": true, "defaultType": 301, "keepQuery": true },
-      "monitor404": { "mode": "simple", "limit": 1000, "ignore": [], "ignoreQuery": true },
+      "monitor404": { "mode": "simple", "limit": 1000, "maxAgeDays": 90, "sampleBots": true, "ignore": [], "ignoreQuery": true },
       "robotsTxt": { "custom": false, "content": "" },
       "llmsTxt": { "postTypes": ["post", "page"], "limit": 50, "extra": "" },
       "indexNow": { "key": "", "postTypes": ["post", "page"], "autoSubmit": true },

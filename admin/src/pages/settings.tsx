@@ -127,6 +127,8 @@ export function SettingsPage() {
                 <Select value={s.monitor404?.mode ?? "simple"} onChange={(e) => st.patch(["monitor404", "mode"], e.target.value)} options={[{ value: "simple", label: t("settings.simple") }, { value: "advanced", label: t("settings.advanced") }]} />
               </Row>
               <Row label={t("settings.row_limit")}><Input type="number" min={100} max={100000} style={{ width: 140 }} value={s.monitor404?.limit ?? 1000} onChange={(e) => st.patch(["monitor404", "limit"], Number(e.target.value))} /></Row>
+              <Row label={t("settings.keep_404_for")} help={t("settings.keep_404_for_help")}><Input type="number" min={0} max={3650} style={{ width: 140 }} value={s.monitor404?.maxAgeDays ?? 90} onChange={(e) => st.patch(["monitor404", "maxAgeDays"], Number(e.target.value))} /></Row>
+              <Row label={t("settings.sample_bots")}><Checkbox checked={s.monitor404?.sampleBots ?? true} onChange={(v) => st.patch(["monitor404", "sampleBots"], v)} label={t("settings.sample_bots_help")} /></Row>
               <Row label={t("settings.ignore_query_string")}><Checkbox checked={s.monitor404?.ignoreQuery ?? true} onChange={(v) => st.patch(["monitor404", "ignoreQuery"], v)} label={t("settings.merge_urls_that_differ_only")} /></Row>
               <Row label={t("settings.ignore_urls_containing")} help={t("settings.one_string_per_line_use")}><LinesInput value={s.monitor404?.ignore} onChange={(v) => st.patch(["monitor404", "ignore"], v)} placeholder="/old-" /></Row>
             </>)}

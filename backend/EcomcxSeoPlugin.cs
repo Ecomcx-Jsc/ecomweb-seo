@@ -186,6 +186,7 @@ public sealed class EcomcxSeoPlugin : CmsPlugin
             // Số liệu cho bảng điều khiển và widget bảng tin
             r.MapGet("/dashboard", async (string? types, IDbConnectionFactory db, IOptionStore options, CancellationToken ct) =>
             {
+                await Monitor404.FlushAsync(db, options, ct);
                 await using var conn = await db.OpenAsync(ct);
                 // Counted in SQL over every public content type the admin sends (products and custom types included)
                 var posts = (await Db.QueryAsync(conn, $"""
