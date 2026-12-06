@@ -23,7 +23,13 @@ public static class SearchConsole
     private static readonly ConcurrentDictionary<string, (DateTimeOffset Exp, string Token)> Tokens = new();
     private static readonly ConcurrentDictionary<string, (DateTimeOffset Exp, JsonNode Data)> Cache = new();
 
-    private sealed record Account(string ClientEmail, string PrivateKey, string TokenUri);
+    private const int MaxCached = 200;
+
+    private sealed record Account(string ClientEmail, string PrivateKey, string TokenUri)
+    {
+        /// <summary>Cache key part: a new key or another account never reads data or tokens cached for the old one.</summary>
+        public string Id { get; } = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{ClientEmail}\n{PrivateKey}\n{TokenUri}")))[..16];
+    }
 
     public static void Register(IPluginContext ctx)
     {
@@ -67,6 +73,16 @@ public static class SearchConsole
         });
     }
 
+    /// <summary>Stores a value, dropping expired entries and then the soonest-to-expire ones past <see cref="MaxCached"/>.</summary>
+    internal static void Remember<T>(ConcurrentDictionary<string, T> cache, string key, T value, Func<T, DateTimeOffset> expires)
+    {
+        cache[key] = value;
+        if (cache.Count <= MaxCached) return;
+        var now = DateTimeOffset.UtcNow;
+        foreach (var (k, v) in cache) if (expires(v) <= now) cache.TryRemove(k, out _);
+        foreach (var (k, _) in cache.OrderBy(x => expires(x.Value)).Take(Math.Max(0, cache.Count - MaxCached))) cache.TryRemove(k, out _);
+    }
+
     private static (string Start, string End) Range(int? days)
     {
         // Search Console có độ trễ ~2 ngày
@@ -93,7 +109,7 @@ public static class SearchConsole
     {
         var (acc, property, error) = await ConfigAsync(options, ct);
         if (error is not null) return Results.Json(new { title = error }, statusCode: 412);
-        var key = $"{property}|{range}|{string.Join(",", dims)}|{JsonSerializer.Serialize(filter)}|{limit}";
+        var key = $"{acc!.Id}|{property}|{range}|{string.Join(",", dims)}|{JsonSerializer.Serialize(filter)}|{limit}";
         if (Cache.TryGetValue(key, out var hit) && hit.Exp > DateTimeOffset.UtcNow) return Results.Ok(hit.Data);
         try
         {
@@ -111,7 +127,7 @@ public static class SearchConsole
             var rows = (body?["rows"] as JsonArray)?.Where(x => x is not null).Select(x => x!).ToList() ?? [];
             var data = shape(rows);
             data["range"] = new JsonObject { ["start"] = range.Start, ["end"] = range.End };
-            Cache[key] = (DateTimeOffset.UtcNow.AddMinutes(30), data);
+            Remember(Cache, key, (DateTimeOffset.UtcNow.AddMinutes(30), data), x => x.Item1);
             return Results.Ok(data);
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException or CryptographicException or JsonException)
@@ -142,7 +158,7 @@ public static class SearchConsole
     /// <summary>Đổi JWT ký bằng khoá riêng của service account lấy access token (cache tới khi gần hết hạn).</summary>
     private static async Task<string> TokenAsync(IHttpClientFactory http, Account acc, CancellationToken ct)
     {
-        if (Tokens.TryGetValue(acc.ClientEmail, out var t) && t.Exp > DateTimeOffset.UtcNow.AddMinutes(2)) return t.Token;
+        if (Tokens.TryGetValue(acc.Id, out var t) && t.Exp > DateTimeOffset.UtcNow.AddMinutes(2)) return t.Token;
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         static string B64(byte[] b) => Convert.ToBase64String(b).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         var header = B64(Encoding.UTF8.GetBytes("""{"alg":"RS256","typ":"JWT"}"""));
@@ -159,7 +175,7 @@ public static class SearchConsole
         if (!res.IsSuccessStatusCode || body?["access_token"] is null)
             throw new HttpRequestException(body?["error_description"]?.ToString() ?? body?["error"]?.ToString() ?? $"HTTP {(int)res.StatusCode}");
         var token = body["access_token"]!.ToString();
-        Tokens[acc.ClientEmail] = (DateTimeOffset.UtcNow.AddSeconds(body["expires_in"]?.GetValue<int>() ?? 3600), token);
+        Remember(Tokens, acc.Id, (DateTimeOffset.UtcNow.AddSeconds(body["expires_in"]?.GetValue<int>() ?? 3600), token), x => x.Item1);
         return token;
     }
 }
