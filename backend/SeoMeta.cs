@@ -18,7 +18,7 @@ public static partial class SeoMeta
     public const string ExtraKey = "ecxSeo";
 
     /// <summary>Các trường được phép đưa ra website. Từ khoá chính, điểm SEO, ghi chú… chỉ dùng trong admin.</summary>
-    private static readonly string[] PublicKeys = ["title", "description", "canonical", "robots", "advancedRobots", "og", "twitter", "schemas", "breadcrumbTitle", "primaryTerm"];
+    private static readonly string[] PublicKeys = ["title", "description", "canonical", "robots", "advancedRobots", "og", "twitter", "disableDefaultSchema", "schemas", "breadcrumbTitle", "primaryTerm"];
 
     public static JsonObject PublicPart(JsonNode? meta)
     {

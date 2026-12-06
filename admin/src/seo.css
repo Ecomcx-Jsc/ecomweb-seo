@@ -161,6 +161,3 @@ button.ecx-chip:focus-visible { outline: 2px solid var(--app-accent); outline-of
 
 /* Thẻ thống kê bảng điều khiển: dàn đều một hàng trên màn rộng */
 .ecx-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
-
-.ecx-wide { width: 100%; max-width: 1600px; margin: 0 auto; padding: 28px 32px; box-sizing: border-box; }
-@media (max-width: 640px) { .ecx-wide { padding: 24px 16px; } }

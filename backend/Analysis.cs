@@ -24,7 +24,7 @@ public static partial class Analysis
     {
         ctx.Endpoints.Map(r =>
         {
-            r.MapPost("/analysis/site", async (IOptionStore options, IDbConnectionFactory db, IHttpClientFactory http, CancellationToken ct) =>
+            r.MapPost("/analysis/site", async (IOptionStore options, IDbConnectionFactory db, CancellationToken ct) =>
             {
                 var items = new List<AuditItem>();
                 var s = await SeoSettings.LoadAsync(options, ct);
@@ -49,12 +49,7 @@ public static partial class Analysis
                     structure.Contains("%postname%") ? Text.T("ecomcx-seo:analysis.the_permalink_structure_includes_the") : Text.T("ecomcx-seo:analysis.the_structure_doesn_t_include"), null, [structure]));
 
                 // ---------------------------------------------------------- Nội dung
-                await using var conn = await db.OpenAsync(ct);
-                var posts = await Db.QueryAsync(conn, $"""
-                    select id, type, title, excerpt, meta->'{SeoMeta.MetaKey}', content from posts
-                    where status = 'publish' and type in ('post', 'page') order by updated_at desc limit 3000
-                    """, r => (Id: r.GetInt64(0), Type: r.GetString(1), Title: r.GetString(2), Excerpt: r.GetString(3),
-                        Seo: r.IsDBNull(4) ? null : JsonNode.Parse(r.GetString(4)), Content: r.IsDBNull(5) ? "" : r.GetString(5)), ct);
+                var (posts, noAlt, images) = await LoadSiteContentAsync(db, ct);
                 AuditRef Ref((long Id, string Type, string Title, string Excerpt, JsonNode? Seo, string Content) p) => new(p.Id, p.Title, p.Type);
 
                 var noDesc = posts.Where(p => SeoSettings.Str(p.Seo?["description"]).Length == 0 && p.Excerpt.Trim().Length == 0).ToList();
@@ -76,8 +71,6 @@ public static partial class Analysis
                 var noindex = posts.Where(p => SeoSettings.Bool(p.Seo?["robots"]?["noindex"])).ToList();
                 if (noindex.Count > 0)
                     items.Add(new("noindex-posts", "content", Text.T("ecomcx-seo:analysis.noindexed_posts"), "info", Text.T("ecomcx-seo:analysis.posts_are_set_to_noindex"), noindex.Select(Ref).Take(50).ToList(), [noindex.Count.ToString()]));
-                var noAlt = await Db.ScalarAsync<long>(conn, "select count(*) from media where mime_type like 'image/%' and coalesce(alt, '') = ''", ct);
-                var images = await Db.ScalarAsync<long>(conn, "select count(*) from media where mime_type like 'image/%'", ct);
                 items.Add(new("image-alt", "content", Text.T("ecomcx-seo:analysis.image_alt_text"), noAlt == 0 ? "pass" : "warning",
                     noAlt == 0 ? Text.T("ecomcx-seo:analysis.all_images_have_alt_text") : Text.T("ecomcx-seo:analysis.images_have_no_alt_text"), null, [noAlt.ToString(), images.ToString()]));
 
@@ -92,26 +85,26 @@ public static partial class Analysis
                     s["social"]?["ogImage"] is JsonObject ? Text.T("ecomcx-seo:analysis.a_default_share_image_is") : Text.T("ecomcx-seo:analysis.no_default_share_image_posts")));
 
                 // ---------------------------------------------------------- Trang chủ (HTML thật)
-                if (Uri.TryCreate(siteUrl, UriKind.Absolute, out var home))
+                if (RedirectMatching.WebUri(siteUrl) is { } home)
                 {
-                    var page = await FetchAsync(http, home, allowPrivate: true, ct);
+                    var page = await FetchAsync(home, home, ct);
                     if (page.Error is not null) items.Add(new("homepage", "homepage", Text.T("ecomcx-seo:analysis.home"), "fail", page.Error));
                     else items.AddRange(InspectHtml(page, home).Select(i => i with { Group = "homepage" }));
-                    var robots = await FetchAsync(http, new Uri(home, "/robots.txt"), allowPrivate: true, ct);
+                    var robots = await FetchAsync(new Uri(home, "/robots.txt"), home, ct);
                     var blocked = robots.Html is { } rt && DisallowAll().IsMatch(rt);
                     items.Add(new("robots-txt", "basic", "robots.txt", robots.Error is null && !blocked ? "pass" : "fail",
                         robots.Error ?? (blocked ? Text.T("ecomcx-seo:analysis.robots_txt_blocks_the_entire") : Text.T("ecomcx-seo:analysis.robots_txt_works"))));
-                    var sitemap = await FetchAsync(http, new Uri(home, "/sitemap.xml"), allowPrivate: true, ct);
+                    var sitemap = await FetchAsync(new Uri(home, "/sitemap.xml"), home, ct);
                     var urlCount = sitemap.Html is { } sx ? Regex.Matches(sx, "<loc>").Count : 0;
                     items.Add(new("sitemap", "basic", "Sitemap", sitemap.Error is null && urlCount > 0 ? "pass" : "fail",
                         sitemap.Error ?? (urlCount > 0 ? Text.T("ecomcx-seo:analysis.sitemap_xml_has_urls") : Text.T("ecomcx-seo:analysis.sitemap_xml_is_empty")), null, [urlCount.ToString()]));
 
                     // Một trang nội dung thật (lấy từ sitemap): template bài / trang hay sinh lỗi mà trang chủ không có (2 thẻ H1, thiếu mô tả…)
                     var sample = sitemap.Html is { } sxml ? Regex.Matches(sxml, "<loc>([^<]+)</loc>").Select(m => m.Groups[1].Value.Trim())
-                        .FirstOrDefault(u => Uri.TryCreate(u, UriKind.Absolute, out var x) && x.AbsolutePath.Trim('/').Length > 0 && !x.AbsolutePath.EndsWith(".xml")) : null;
-                    if (sample is not null && Uri.TryCreate(sample, UriKind.Absolute, out var sampleUri) && sampleUri.Host == home.Host)
+                        .FirstOrDefault(u => RedirectMatching.WebUri(u) is { } x && RedirectMatching.SameOrigin(x, home) && x.AbsolutePath.Trim('/').Length > 0 && !x.AbsolutePath.EndsWith(".xml")) : null;
+                    if (RedirectMatching.WebUri(sample) is { } sampleUri)
                     {
-                        var content = await FetchAsync(http, sampleUri, allowPrivate: true, ct);
+                        var content = await FetchAsync(sampleUri, home, ct);
                         if (content.Error is null)
                             items.AddRange(InspectHtml(content, sampleUri).Where(i => i.Id is "h1" or "h2" or "title" or "description" or "canonical" or "schema" or "img-alt")
                                 .Select(i => i with { Id = "sample-" + i.Id, Group = "sample", Title = $"{i.Title} · {sampleUri.AbsolutePath}" }));
@@ -129,17 +122,31 @@ public static partial class Analysis
                 Results.Json(await options.GetAsync("ecx_seo_last_audit", ct))).RequireCapability(Caps.Analysis);
 
             // Phân tích URL bất kỳ (đối thủ) — chặn địa chỉ nội bộ để không bị lợi dụng dò mạng máy chủ (SSRF)
-            r.MapPost("/analysis/competitor", async (CompetitorInput input, IHttpClientFactory http, CancellationToken ct) =>
+            r.MapPost("/analysis/competitor", async (CompetitorInput input, CancellationToken ct) =>
             {
-                if (!Uri.TryCreate(input.Url?.Trim(), UriKind.Absolute, out var url) || url.Scheme is not ("http" or "https"))
+                if (RedirectMatching.WebUri(input.Url?.Trim()) is not { } url)
                     return Results.Json(new { title = Text.T("ecomcx-seo:analysis.enter_a_full_url_e") }, statusCode: 422);
-                var page = await FetchAsync(http, url, allowPrivate: false, ct);
+                var page = await FetchAsync(url, null, ct);
                 if (page.Error is not null) return Results.Json(new { title = page.Error }, statusCode: 422);
                 var items = InspectHtml(page, url);
                 var score = (int)Math.Round(items.Where(i => i.Status != "info").Sum(i => i.Status switch { "pass" => 1.0, "warning" => 0.5, _ => 0 }) * 100 / Math.Max(1, items.Count(i => i.Status != "info")));
                 return Results.Ok(new { url = page.FinalUrl, score, items = WithArgs(items), timeMs = page.TimeMs, size = page.Size });
             }).RequireCapability(Caps.Analysis);
         });
+    }
+
+    private static async Task<(List<(long Id, string Type, string Title, string Excerpt, JsonNode? Seo, string Content)> Posts,
+        long NoAlt, long Images)> LoadSiteContentAsync(IDbConnectionFactory db, CancellationToken ct)
+    {
+        await using var conn = await db.OpenAsync(ct);
+        var posts = await Db.QueryAsync(conn, $"""
+            select id, type, title, excerpt, meta->'{SeoMeta.MetaKey}', content from posts
+            where status = 'publish' and type in ('post', 'page') order by updated_at desc limit 3000
+            """, r => (Id: r.GetInt64(0), Type: r.GetString(1), Title: r.GetString(2), Excerpt: r.GetString(3),
+                Seo: r.IsDBNull(4) ? null : JsonNode.Parse(r.GetString(4)), Content: r.IsDBNull(5) ? "" : r.GetString(5)), ct);
+        var noAlt = await Db.ScalarAsync<long>(conn, "select count(*) from media where mime_type like 'image/%' and coalesce(alt, '') = ''", ct);
+        var images = await Db.ScalarAsync<long>(conn, "select count(*) from media where mime_type like 'image/%'", ct);
+        return (posts, noAlt, images);
     }
 
     private static JsonArray JsonSerializerNode(List<AuditItem> items) =>
@@ -180,50 +187,64 @@ public static partial class Analysis
 
     public sealed record Page(string? Html, string? Error, string FinalUrl, long TimeMs, int Size, Dictionary<string, string> Headers);
 
-    /// <summary>Tải HTML (tối đa 3MB, 15 giây, 5 lần chuyển hướng). allowPrivate = false: chặn IP nội bộ ở mọi bước chuyển hướng.</summary>
-    public static async Task<Page> FetchAsync(IHttpClientFactory http, Uri url, bool allowPrivate, CancellationToken ct)
+    private static async Task<Page> FetchAsync(Uri url, Uri? siteOrigin, CancellationToken ct)
     {
-        var handler = new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.All, ConnectTimeout = TimeSpan.FromSeconds(8) };
-        if (!allowPrivate)
+        var handler = new SocketsHttpHandler { AllowAutoRedirect = false, AutomaticDecompression = DecompressionMethods.All, ConnectTimeout = TimeSpan.FromSeconds(8), UseProxy = false };
+        if (siteOrigin is null)
             handler.ConnectCallback = async (context, token) =>
             {
                 // Kiểm tra IP thật khi kết nối (chống DNS rebinding)
                 var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, token);
-                var ip = addresses.FirstOrDefault(a => !IsPrivate(a)) ?? throw new HttpRequestException(Text.T("ecomcx-seo:analysis.internal_addresses_are_not_allowed"));
-                if (addresses.Any(IsPrivate)) throw new HttpRequestException(Text.T("ecomcx-seo:analysis.internal_addresses_are_not_allowed"));
+                var ip = addresses.FirstOrDefault(a => !IsPrivate(a)) ?? throw new HttpRequestException("Private network addresses are not allowed.");
+                if (addresses.Any(IsPrivate)) throw new HttpRequestException("Private network addresses are not allowed.");
                 var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
                 try { await socket.ConnectAsync(ip, context.DnsEndPoint.Port, token); return new NetworkStream(socket, ownsSocket: true); }
                 catch { socket.Dispose(); throw; }
             };
-        using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
+        using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (compatible; EcomcxSEO/1.0; +seo-analysis)");
+        return await FetchAsync(client, url, siteOrigin, TimeSpan.FromSeconds(15), ct);
+    }
+
+    internal static async Task<Page> FetchAsync(HttpClient client, Uri url, Uri? siteOrigin, TimeSpan timeout, CancellationToken ct)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(timeout);
+        var token = deadline.Token;
         var sw = Stopwatch.StartNew();
         var current = url;
         try
         {
             for (var hop = 0; hop < 6; hop++)
             {
-                using var res = await client.GetAsync(current, HttpCompletionOption.ResponseHeadersRead, ct);
+                if (current.Scheme is not ("http" or "https") || current.UserInfo.Length > 0)
+                    return Fail(Text.T("ecomcx-seo:analysis.redirected_to_an_unsupported_protocol"));
+                if (siteOrigin is not null && !RedirectMatching.SameOrigin(current, siteOrigin))
+                    return Fail(Text.T("ecomcx-seo:analysis.redirect_outside_site"));
+                using var res = await client.GetAsync(current, HttpCompletionOption.ResponseHeadersRead, token);
                 if ((int)res.StatusCode is >= 300 and < 400 && res.Headers.Location is { } loc)
                 {
                     current = loc.IsAbsoluteUri ? loc : new Uri(current, loc);
-                    if (current.Scheme is not ("http" or "https")) return Fail(Text.T("ecomcx-seo:analysis.redirected_to_an_unsupported_protocol"));
                     continue;
                 }
-                if (!res.IsSuccessStatusCode) return Fail($"HTTP {(int)res.StatusCode}");
-                await using var stream = await res.Content.ReadAsStreamAsync(ct);
+                if (!res.IsSuccessStatusCode) return Fail(Text.T("ecomcx-seo:analysis.http_error", new { status = (int)res.StatusCode }));
+                await using var stream = await res.Content.ReadAsStreamAsync(token);
                 var buffer = new byte[3 * 1024 * 1024];
                 var read = 0;
                 int n;
-                while (read < buffer.Length && (n = await stream.ReadAsync(buffer.AsMemory(read), ct)) > 0) read += n;
+                while (read < buffer.Length && (n = await stream.ReadAsync(buffer.AsMemory(read), token)) > 0) read += n;
                 var headers = res.Headers.Concat(res.Content.Headers).ToDictionary(h => h.Key.ToLowerInvariant(), h => string.Join(", ", h.Value));
                 return new Page(Encoding.UTF8.GetString(buffer, 0, read), null, current.ToString(), sw.ElapsedMilliseconds, read, headers);
             }
             return Fail(Text.T("ecomcx-seo:analysis.too_many_redirects"));
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or SocketException)
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            return Fail(e is TaskCanceledException ? Text.T("ecomcx-seo:analysis.timed_out_15_seconds") : Text.T("ecomcx-seo:analysis.couldn_t_load_the_page"));
+            return Fail(Text.T("ecomcx-seo:analysis.timed_out_15_seconds"));
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or SocketException or UriFormatException)
+        {
+            return Fail(Text.T("ecomcx-seo:analysis.couldn_t_load_the_page"));
         }
         Page Fail(string error) => new(null, error, current.ToString(), sw.ElapsedMilliseconds, 0, []);
     }

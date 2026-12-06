@@ -27,7 +27,7 @@ function youtubeId(src: string) {
   return src.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{6,})/)?.[1] ?? null;
 }
 
-export function extract(doc: ContentDoc | null | undefined): Extracted {
+export function extract(doc: ContentDoc | null | undefined, includeLinks = true): Extracted {
   const out: Extracted = { text: "", paragraphs: [], headings: [], links: [], images: [], videos: [], hasToc: false };
   const texts: string[] = [];
   const walk = (n: any) => {
@@ -47,12 +47,12 @@ export function extract(doc: ContentDoc | null | undefined): Extracted {
       // Mục lục của trình soạn v2
       case "tableOfContents": out.hasToc = true; return;
       // Nút: liên kết nằm ở thuộc tính, không phải mark
-      case "button": if (n.attrs?.href) out.links.push({ href: n.attrs.href, text: String(n.attrs.text ?? ""), rel: n.attrs.rel ?? undefined }); return;
+      case "button": if (includeLinks && n.attrs?.href) out.links.push({ href: n.attrs.href, text: String(n.attrs.text ?? ""), rel: n.attrs.rel ?? undefined }); return;
       case "gallery": for (const im of n.attrs?.images ?? []) if (im?.src) out.images.push({ src: im.src, alt: im.alt ?? "" }); return;
       case "video": if (n.attrs?.src) out.videos.push({ src: n.attrs.src, title: n.attrs.name ?? undefined, poster: n.attrs.poster ?? undefined, kind: "file" }); return;
       case "youtube": if (n.attrs?.src) out.videos.push({ src: n.attrs.src, kind: "youtube" }); return;
     }
-    if (n.type === "text") {
+    if (includeLinks && n.type === "text") {
       const link = (n.marks ?? []).find((m: any) => m.type === "link");
       if (link?.attrs?.href) out.links.push({ href: link.attrs.href, text: n.text ?? "", rel: link.attrs.rel ?? undefined });
     }
@@ -64,7 +64,7 @@ export function extract(doc: ContentDoc | null | undefined): Extracted {
       const html = String(b.data?.html ?? "");
       for (const m of html.matchAll(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/gi)) out.headings.push({ level: Number(m[1]), text: stripTags(m[2]) });
       for (const m of html.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)) { const t = stripTags(m[1]); if (t) out.paragraphs.push(t); }
-      for (const m of html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) out.links.push({ href: m[1], text: stripTags(m[2]), rel: m[0].match(/rel=["']([^"']+)/i)?.[1] });
+      if (includeLinks) for (const m of html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) out.links.push({ href: m[1], text: stripTags(m[2]), rel: m[0].match(/rel=["']([^"']+)/i)?.[1] });
       for (const m of html.matchAll(/<img\b[^>]*>/gi)) out.images.push({ src: m[0].match(/src=["']([^"']+)/i)?.[1] ?? "", alt: decode(m[0].match(/alt=["']([^"']*)/i)?.[1] ?? "") });
       for (const m of html.matchAll(/<iframe\b[^>]*src=["']([^"']+)["']/gi)) {
         const src = m[1];

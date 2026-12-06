@@ -43,7 +43,10 @@ function TypeEditor({ s, value, onChange, defaults, isPostType, sample }: {
         <TemplateInput multiline value={value.description ?? ""} placeholder={defaults.description} onChange={(item) => onChange({ ...value, description: item || undefined })} />
       </Row>
       <Row label={t("common.robots")} help={t("titles.applies_to_every_page_of")}>
-        <Checkbox checked={!!value.noindex} onChange={(x) => onChange({ ...value, noindex: x || undefined })} label={t("titles.don_t_index_this_type")} />
+        <div className="ecx-flex">
+          <Checkbox checked={!!v.noindex} onChange={(x) => onChange({ ...value, noindex: x })} label={t("titles.don_t_index_this_type")} />
+          <Button size="sm" variant="ghost" disabled={value.noindex == null} onClick={() => onChange({ ...value, noindex: null })}>{t("titles.reset_noindex")}</Button>
+        </div>
         <div style={{ marginTop: 8 }}><RobotsField value={value.robots ?? null} onChange={(r) => onChange({ ...value, robots: r })} allowDefault defaultLabel={t("titles.other_robots_follow_the_general")} /></div>
       </Row>
       {isPostType && (

@@ -39,7 +39,7 @@ public sealed class EcomcxSeoPlugin : CmsPlugin
     {
         using var scope = ctx.Services.CreateScope();
         var options = scope.ServiceProvider.GetRequiredService<IOptionStore>();
-        foreach (var key in new[] { SeoSettings.OptionKey, "ecx_seo_last_audit" }) await options.DeleteAsync(key, ctx.CancellationToken);
+        foreach (var key in new[] { SeoSettings.OptionKey, IndexNow.KeyOption, "ecx_seo_last_audit" }) await options.DeleteAsync(key, ctx.CancellationToken);
     }
 
     public override void Register(IPluginContext ctx)
@@ -75,9 +75,13 @@ public sealed class EcomcxSeoPlugin : CmsPlugin
             r.MapGet("/settings", async (IOptionStore options, CancellationToken ct) =>
                 Results.Ok(SeoSettings.ForAdmin(await SeoSettings.LoadAsync(options, ct)))).RequireCapability(Caps.Edit);
 
-            r.MapPut("/settings", async (JsonObject input, IOptionStore options, IHookBus hooks, CancellationToken ct) =>
+            r.MapPut("/settings", async (JsonObject input, IOptionStore options, IDbConnectionFactory db, IHookBus hooks, CancellationToken ct) =>
             {
-                var saved = await SeoSettings.SaveAsync(options, input, ct);
+                var version = input["baseVersion"] is JsonValue value && value.TryGetValue<string>(out var requestedVersion) ? requestedVersion : null;
+                if (input.ContainsKey("patch") && (version is null || input["patch"] is not JsonObject))
+                    return Results.Json(new { title = Text.T("ecomcx-seo:ui.invalid_settings_patch") }, statusCode: 422);
+                var saved = await SeoSettings.SaveAsync(options, db, input["patch"] as JsonObject ?? input, version, ct);
+                if (saved is null) return Results.Json(new { title = Text.T("ecomcx-seo:ui.settings_conflict") }, statusCode: 409);
                 await ContentChangedAsync(hooks, ct);
                 return Results.Ok(SeoSettings.ForAdmin(saved));
             }).RequireCapability(Caps.Settings);
@@ -85,31 +89,26 @@ public sealed class EcomcxSeoPlugin : CmsPlugin
             // Xuất / nhập cài đặt (không gồm secret) — chuyển cấu hình giữa các website
             r.MapGet("/settings/export", async (IOptionStore options, CancellationToken ct) =>
             {
-                var s = SeoSettings.ForAdmin(await SeoSettings.LoadAsync(options, ct));
+                var s = SeoSettings.ForAdmin(await SeoSettings.LoadAsync(options, ct), includeState: false);
                 (s["analytics"] as JsonObject)?.Remove("serviceAccount");
                 (s["indexNow"] as JsonObject)?.Remove("key");
                 return Results.Ok(new JsonObject { ["plugin"] = Slug, ["exportedAt"] = DateTimeOffset.UtcNow, ["settings"] = s });
             }).RequireCapability(Caps.Settings);
 
-            r.MapPost("/settings/import", async (JsonObject input, IOptionStore options, IHookBus hooks, CancellationToken ct) =>
+            r.MapPost("/settings/import", async (JsonObject input, IOptionStore options, IDbConnectionFactory db, IHookBus hooks, CancellationToken ct) =>
             {
                 if (input["settings"] is not JsonObject incoming) return Results.Json(new { title = Text.T("ecomcx-seo:plugin.this_file_is_not_an") }, statusCode: 422);
-                var current = await SeoSettings.LoadAsync(options, ct);
                 // Giữ secret và khoá IndexNow của website này
                 incoming.Remove("analytics");
                 (incoming["indexNow"] as JsonObject)?.Remove("key");
-                SeoSettings.Merge(current, incoming);
-                var saved = await SeoSettings.SaveAsync(options, (JsonObject)SeoSettings.ForAdmin(current), ct);
+                var saved = await SeoSettings.SaveAsync(options, db, incoming, null, ct);
                 await ContentChangedAsync(hooks, ct);
-                return Results.Ok(SeoSettings.ForAdmin(saved));
+                return Results.Ok(SeoSettings.ForAdmin(saved!));
             }).RequireCapability(Caps.Settings);
 
-            r.MapPost("/settings/reset", async (IOptionStore options, IHookBus hooks, CancellationToken ct) =>
+            r.MapPost("/settings/reset", async (IOptionStore options, IDbConnectionFactory db, IHookBus hooks, CancellationToken ct) =>
             {
-                var current = await SeoSettings.LoadAsync(options, ct);
-                var fresh = SeoSettings.Defaults();
-                fresh["indexNow"]!["key"] = current["indexNow"]?["key"]?.DeepClone();
-                await options.SetAsync(SeoSettings.OptionKey, fresh, autoload: true, ct: ct);
+                var fresh = await SeoSettings.ResetAsync(options, db, ct);
                 await ContentChangedAsync(hooks, ct);
                 return Results.Ok(SeoSettings.ForAdmin(fresh));
             }).RequireCapability(Caps.Settings);
@@ -145,35 +144,43 @@ public sealed class EcomcxSeoPlugin : CmsPlugin
                 return Results.Ok(new { count = await Db.ScalarAsync<long>(conn, $"select count(*) from plugin_redirects o where {LegacyRedirectWhere}", ct) });
             }).RequireCapability(Caps.Settings);
 
-            r.MapPost("/tools/legacy-redirects", async (IDbConnectionFactory db, IHookBus hooks, CancellationToken ct) =>
+            r.MapPost("/tools/legacy-redirects", async (IDbConnectionFactory db, IOptionStore options, IHookBus hooks, CancellationToken ct) =>
             {
+                var site = await Redirects.SiteAsync(options, ct);
                 await using var conn = await db.OpenAsync(ct);
-                if (await Db.ScalarAsync<string?>(conn, "select to_regclass('plugin_redirects')::text", ct) is null) return Results.Ok(new { affected = 0 });
-                var n = await Db.ExecAsync(conn, $"""
-                    insert into {Redirects.Table} (sources, target, type, hits, is_auto, notes, created_at, last_accessed_at)
-                    select jsonb_build_array(jsonb_build_object('pattern', o.source, 'comparison', 'exact', 'ignoreCase', true)),
-                           o.target, case when o.status_code in (301, 302, 307, 410, 451) then o.status_code else 301 end,
-                           o.hits, o.is_auto, '⟦ecomcx-seo:redirects.imported_from_redirects_plugin⟧', o.created_at, o.last_hit_at
-                    from plugin_redirects o where {LegacyRedirectWhere}
-                    """, ct);
+                if (await Db.ScalarAsync<string?>(conn, "select to_regclass('plugin_redirects')::text", ct) is null)
+                    return Results.Ok(new { affected = 0, skipped = 0 });
+                await using var tx = await Redirects.BeginWriteAsync(conn, ct);
+                var rows = await Redirects.ReadRowsAsync(conn, ct);
+                var rules = Redirects.ActiveRules(rows);
+                var sources = rows.SelectMany(row => row.Sources)
+                    .Where(source => source.Comparison != "regex")
+                    .Select(source => source.Pattern).ToHashSet(StringComparer.Ordinal);
+                var legacy = await Db.QueryAsync(conn, $"""
+                    select o.source, o.target, o.status_code, o.hits, o.is_auto, o.created_at, o.last_hit_at
+                    from plugin_redirects o where {LegacyRedirectWhere} order by o.created_at, o.source
+                    """, row => (Source: row.GetString(0), Target: row.Str(1), Type: row.GetInt32(2), Hits: row.GetInt64(3),
+                        Auto: row.GetBoolean(4), Created: row.Time(5), LastHit: row.Time(6)), ct);
+                int affected = 0;
+                foreach (var row in legacy)
+                {
+                    var source = Redirects.Normalize(row.Source);
+                    if (sources.Contains(source)) continue;
+                    var type = Redirects.Types.Contains(row.Type) ? row.Type : 301;
+                    var input = new RedirectInput([new RedirectSource(row.Source)], row.Target, type,
+                        Notes: Text.T("ecomcx-seo:redirects.imported_from_redirects_plugin"));
+                    if (Redirects.Validate(input, rules, site) is not null) continue;
+                    var id = await Redirects.InsertAsync(conn, input, ct, row.Auto, row.Hits, row.Created, row.LastHit);
+                    rules.Add(Redirects.ToRule(id, input));
+                    sources.Add(source);
+                    affected++;
+                }
+                await tx.CommitAsync(ct);
                 await Redirects.ChangedAsync(hooks, ct);
-                return Results.Ok(new { affected = n });
+                return Results.Ok(new { affected, skipped = legacy.Count - affected });
             }).RequireCapability(Caps.Settings);
 
-            // Từ khoá chính đã được bài khác dùng chưa (tránh các bài tự cạnh tranh nhau)
-            r.MapGet("/keyword-check", async (string kw, long? exclude, IDbConnectionFactory db, CancellationToken ct) =>
-            {
-                var k = (kw ?? "").Trim().ToLowerInvariant();
-                if (k.Length == 0 || k.Length > 200) return Results.Ok(new { used = false, posts = Array.Empty<object>() });
-                await using var conn = await db.OpenAsync(ct);
-                var posts = await Db.QueryAsync(conn, $"""
-                    select id, title, type from posts
-                    where id <> @ex and status in ('publish', 'draft', 'pending', 'scheduled', 'private')
-                      and lower(meta->'{SeoMeta.MetaKey}'->'focusKeywords'->>0) = @k
-                    order by updated_at desc limit 5
-                    """, r => new { id = r.GetInt64(0), title = r.GetString(1), type = r.GetString(2) }, ct, ("ex", exclude ?? 0), ("k", k));
-                return Results.Ok(new { used = posts.Count > 0, posts });
-            }).RequireCapability(Caps.Edit);
+            r.MapGet("/keyword-check", KeywordCheck.HandleAsync).RequireCapability(Caps.Edit);
 
             // Số liệu cho bảng điều khiển và widget bảng tin
             r.MapGet("/dashboard", async (IDbConnectionFactory db, IOptionStore options, CancellationToken ct) =>

@@ -8,16 +8,23 @@ interface Rule {
   id: number; sources: Source[]; target: string; type: number; status: string; hits: number; isAuto: boolean; notes?: string | null;
   createdAt: string; updatedAt: string; lastAccessedAt?: string | null;
 }
-interface ListResult { items: Rule[]; total: number; page: number; totalPages: number; counts: Record<string, number> }
+interface ListResult { items: Rule[]; total: number; page: number; totalPages: number; counts: Record<string, number>; statusCodes: StatusCodes }
 
 export const COMPARISONS = [
   { value: "exact", label: t("redirects.exact_match") }, { value: "contains", label: t("redirects.contains") }, { value: "start", label: t("redirects.starts_with") },
   { value: "end", label: t("redirects.ends_with") }, { value: "regex", label: t("redirects.regular_expression") },
 ];
-export const TYPES = [
+const TYPES = [
   { value: "301", label: t("redirects.301_moved_permanently") }, { value: "302", label: t("redirects.302_found_temporary") }, { value: "307", label: t("redirects.307_temporary_redirect") },
-  { value: "410", label: t("redirects.410_gone") }, { value: "451", label: t("redirects.451_unavailable_for_legal_reasons") },
+  { value: "308", label: t("redirects.permanent_308") }, { value: "410", label: t("redirects.410_gone") }, { value: "451", label: t("redirects.451_unavailable_for_legal_reasons") },
 ];
+export type StatusCodes = Record<number, number>;
+const websiteCode = (configured: number, codes?: StatusCodes) =>
+  codes?.[configured] ?? ({ 301: 308, 302: 307, 410: 404, 451: 404 } as Record<number, number>)[configured] ?? configured;
+export const redirectOptions = (codes?: StatusCodes) => TYPES.map((option) => {
+  const actual = websiteCode(Number(option.value), codes);
+  return actual === Number(option.value) ? option : { ...option, label: t("redirects.option_with_actual", { configured: option.label, actual }) };
+});
 const noTarget = (type: number) => type === 410 || type === 451;
 /** Ghi chú do hệ thống tạo được dịch; ghi chú người dùng giữ nguyên. */
 const noteText = (n: string) => { const m = n.match(/^Tự tạo khi đổi đường dẫn bài #(\d+)$/); return m ? t("redirects.created_automatically_when_post_s", { id: m[1] }) : n; };
@@ -25,7 +32,7 @@ const noteText = (n: string) => { const m = n.match(/^Tự tạo khi đổi đư
 /** Lỗi từ API (admin đã gộp và dịch thông báo của máy chủ). */
 export const errorText = (e: unknown) => (e as Error).message;
 
-export function RedirectModal({ rule, defaultType, onClose, onSaved }: { rule: Partial<Rule> | null; defaultType: number; onClose(): void; onSaved(): void }) {
+export function RedirectModal({ rule, defaultType, codes, onClose, onSaved }: { rule: Partial<Rule> | null; defaultType: number; codes?: StatusCodes; onClose(): void; onSaved(): void }) {
   const [draft, setDraft] = useState<Partial<Rule>>(() => rule ?? {});
   const [saving, setSaving] = useState(false);
   const sources = draft.sources?.length ? draft.sources : [{ pattern: "", comparison: "exact", ignoreCase: true }];
@@ -57,7 +64,7 @@ export function RedirectModal({ rule, defaultType, onClose, onSaved }: { rule: P
           </div>
         </Field>
         <Field label={t("redirects.redirect_type")}>
-          <Select value={String(type)} onChange={(e) => setDraft({ ...draft, type: Number(e.target.value) })} options={TYPES.map((item) => ({ ...item, label: item.label }))} />
+          <Select value={String(type)} onChange={(e) => setDraft({ ...draft, type: Number(e.target.value) })} options={redirectOptions(codes)} />
         </Field>
         {!noTarget(type) && (
           <Field label={t("redirects.target_url")} help={sources.some((s) => s.comparison === "regex") ? t("redirects.use_1_2_to_insert") : t("redirects.a_path_on_your_site_2")}>
@@ -83,7 +90,7 @@ function TestBox() {
       <Input style={{ width: 280 }} value={path} placeholder={t("redirects.test_a_path_e_g")} onChange={(e) => { setPath(e.target.value); setResult(null); }} onKeyDown={(e) => e.key === "Enter" && run()} />
       <Button variant="secondary" onClick={run}>{t("redirects.test")}</Button>
       {result && (result.matched
-        ? <span style={{ color: "var(--app-success)", fontSize: 13 }}>{noTarget(result.type!) ? t("redirects.matches_rule_returns", { id: result.id, type: result.type }) : t("redirects.matches_rule", { id: result.id, type: result.type, target: result.target })}</span>
+        ? <span style={{ color: "var(--app-success)", fontSize: 13 }}>{!result.target ? t("redirects.matches_rule_returns", { id: result.id, type: result.type }) : t("redirects.matches_rule", { id: result.id, type: result.type, target: result.target })}</span>
         : <span className="ecx-muted">{t("redirects.no_rule_matches")}</span>)}
     </div>
   );
@@ -107,7 +114,8 @@ export function RedirectsPage() {
   const [csv, setCsv] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const { data, reload } = useApi<ListResult>(`${API}/redirects?status=${status}&search=${encodeURIComponent(q)}&page=${page}`);
-  const { data: settings } = useApi<{ redirections?: { defaultType?: number } }>(`${API}/settings`);
+  const { data: settings } = useApi<{ redirections?: { defaultType?: number }; _redirectStatusCodes?: StatusCodes }>(`${API}/settings`);
+  const codes = data?.statusCodes ?? settings?._redirectStatusCodes;
   const defaultType = settings?.redirections?.defaultType ?? 301;
   const items = data?.items ?? [];
   const all = items.length > 0 && items.every((r) => selected.includes(r.id));
@@ -168,7 +176,7 @@ export function RedirectsPage() {
             <table className="ecx-table">
               <thead><tr>
                 <th style={{ width: 32 }}><Checkbox checked={all} onChange={(v) => setSelected(v ? items.map((r) => r.id) : [])} /></th>
-                <th>{t("redirects.source")}</th><th>{t("redirects.target")}</th><th style={{ width: 70 }}>{t("redirects.type")}</th>
+                <th>{t("redirects.source")}</th><th>{t("redirects.target")}</th><th style={{ width: 70 }}>{t("redirects.website_status")}</th>
                 <th className="num" style={{ width: 90 }}>{t("redirects.hits")}</th><th style={{ width: 150 }}>{t("redirects.last_hit")}</th><th style={{ width: 120 }} />
               </tr></thead>
               <tbody>
@@ -189,7 +197,7 @@ export function RedirectsPage() {
                       </div>
                     </td>
                     <td>{noTarget(r.type) ? <span className="ecx-muted">—</span> : <code className="ecx-mono ecx-trunc" style={{ maxWidth: 280 }}>{r.target}</code>}</td>
-                    <td><Badge tone={r.type >= 400 ? "red" : r.type === 301 ? "green" : "yellow"}>{r.type}</Badge></td>
+                    <td><Badge tone={r.type >= 400 ? "red" : r.type === 301 ? "green" : "yellow"}>{websiteCode(r.type, codes)}</Badge></td>
                     <td className="num">{r.hits.toLocaleString()}</td>
                     <td className="ecx-muted">{r.lastAccessedAt ? new Date(r.lastAccessedAt).toLocaleString() : "—"}</td>
                     <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
@@ -211,7 +219,7 @@ export function RedirectsPage() {
         )}
       </Card>
 
-      {editing && <RedirectModal rule={editing} defaultType={defaultType} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
+      {editing && <RedirectModal rule={editing} defaultType={defaultType} codes={codes} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
 
       <Modal open={showImport} title={t("redirects.import_redirects_from_csv")} onClose={() => setShowImport(false)} width={640}
         footer={<><Button variant="secondary" onClick={() => setShowImport(false)}>{t("common.cancel")}</Button><Button variant="primary" disabled={!csv.trim()} onClick={importCsv}>{t("redirects.import")}</Button></>}>

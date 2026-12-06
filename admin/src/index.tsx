@@ -1,4 +1,4 @@
-import { useState, type ComponentType } from "react";
+import { useState } from "react";
 import { AiIcon, Button, Field, Input, navigate, notify, registerDashboardWidget, registerEditorSidebar, registerMetaBox, registerPage, registerPostListColumn, registerTermMetaBox, type MetaBoxProps, type TermMetaBoxProps, useAi, useApi } from "@ecomcx/ecomweb-admin-sdk";
 import { META_KEY, type PostSeo } from "../../frontend/lib/settings";
 import { AnalysisPage } from "./pages/analysis";
@@ -17,18 +17,18 @@ import "./seo.css";
 import { t } from "./i18n";
 
 // ------------------------------------------------------------------ trang quản trị (khớp menu khai báo ở backend)
-// Trang có bảng rộng: core chỉ cho khung 1152px, nên dùng fullscreen (core không bọc) và tự bọc khung rộng 1600px
-const wide = (C: ComponentType<any>) => (props: any) => <div className="ecx-wide"><C {...props} /></div>;
+// Older hosts ignore width and keep the default page layout.
+const widePage = { width: "wide" } as const;
 
 registerPage({ path: "/ecx-seo", title: "SEO", component: DashboardPage });
 registerPage({ path: "/ecx-seo/titles", title: t("app.titles_meta"), component: TitlesPage });
 registerPage({ path: "/ecx-seo/settings", title: t("app.general_settings"), component: SettingsPage });
 registerPage({ path: "/ecx-seo/sitemap", title: "Sitemap", component: SitemapPage });
 registerPage({ path: "/ecx-seo/schema", title: "Schema", component: SchemaPage });
-registerPage({ path: "/ecx-seo/redirects", title: t("app.redirects"), component: wide(RedirectsPage), fullscreen: true });
-registerPage({ path: "/ecx-seo/404", title: t("app.404_monitor"), component: wide(NotFoundPage), fullscreen: true });
-registerPage({ path: "/ecx-seo/analysis", title: t("app.analysis"), component: wide(AnalysisPage), fullscreen: true });
-registerPage({ path: "/ecx-seo/bulk", title: t("app.bulk_edit"), component: wide(BulkPage), fullscreen: true });
+registerPage({ path: "/ecx-seo/redirects", title: t("app.redirects"), component: RedirectsPage, ...widePage });
+registerPage({ path: "/ecx-seo/404", title: t("app.404_monitor"), component: NotFoundPage, ...widePage });
+registerPage({ path: "/ecx-seo/analysis", title: t("app.analysis"), component: AnalysisPage, ...widePage });
+registerPage({ path: "/ecx-seo/bulk", title: t("app.bulk_edit"), component: BulkPage, ...widePage });
 registerPage({ path: "/ecx-seo/tools", title: t("app.tools"), component: ToolsPage });
 
 // ------------------------------------------------------------------ trình soạn bài

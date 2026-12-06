@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { AiIcon, Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, Select, api, can, notify, useAi, useApi } from "@ecomcx/ecomweb-admin-sdk";
 import { API, Hint, Icon, Loading } from "../ui";
-import { TYPES, errorText } from "./redirects";
+import { redirectOptions, errorText, type StatusCodes } from "./redirects";
 import { t } from "../i18n";
 
 interface Row { id: number; uri: string; hits: number; referer?: string | null; userAgent?: string | null; ip?: string | null; firstSeen: string; lastSeen: string }
-interface ListResult { items: Row[]; total: number; hits: number; today: number; page: number; totalPages: number }
+interface ListResult { items: Row[]; total: number; hits: number; today: number; page: number; totalPages: number; statusCodes: StatusCodes }
 
 export function NotFoundPage() {
   const [search, setSearch] = useState("");
@@ -18,11 +18,11 @@ export function NotFoundPage() {
   const [type, setType] = useState("301");
   const [busy, setBusy] = useState(false);
   const { data, reload } = useApi<ListResult>(`${API}/404?sort=${sort}&search=${encodeURIComponent(q)}&page=${page}`);
-  const { data: settings } = useApi<{ modules: Record<string, boolean>; monitor404?: { mode: string } }>(`${API}/settings`);
+  const { data: settings } = useApi<{ modules: Record<string, boolean>; monitor404?: { mode: string }; _redirectStatusCodes?: StatusCodes }>(`${API}/settings`);
   const items = data?.items ?? [];
   const all = items.length > 0 && items.every((r) => selected.includes(r.id));
   const advanced = settings?.monitor404?.mode === "advanced";
-  const canRedirect = can("ecx_seo_redirects");
+  const canRedirect = can("ecx_seo_404") && can("ecx_seo_redirects");
 
   async function remove(ids: number[]) {
     if (!confirm(t("notfound.delete_selected_rows", { count: ids.length }))) return;
@@ -126,7 +126,7 @@ export function NotFoundPage() {
       <Modal open={!!redirectFor} title={t("notfound.redirect_urls", { value: redirectFor?.length ?? 0 })} onClose={() => setRedirectFor(null)} width={560}
         footer={<><Button variant="secondary" onClick={() => setRedirectFor(null)}>{t("common.cancel")}</Button><Button variant="primary" loading={busy} onClick={createRedirect}>{t("notfound.create_redirect")}</Button></>}>
         <div className="ecx-grid">
-          <Field label={t("notfound.redirect_type")}><Select value={type} onChange={(e) => setType(e.target.value)} options={TYPES.map((item) => ({ ...item, label: item.label }))} /></Field>
+          <Field label={t("notfound.redirect_type")}><Select value={type} onChange={(e) => setType(e.target.value)} options={redirectOptions(data?.statusCodes ?? settings?._redirectStatusCodes)} /></Field>
           {type !== "410" && type !== "451" && (
             <Field label={t("notfound.target_url")} help={t("notfound.a_path_on_your_site")}><Input value={target} placeholder="/" onChange={(e) => setTarget(e.target.value)} />{ai.enabled && redirectFor?.length === 1 && <Button icon={<AiIcon />} size="sm" variant="ghost" loading={aiBusy} onClick={() => void aiTarget()}>{t("notfound.ai_suggest")}</Button>}</Field>
           )}

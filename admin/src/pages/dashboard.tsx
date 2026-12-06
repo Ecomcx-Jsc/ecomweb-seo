@@ -21,7 +21,7 @@ export const MODULES: Array<{ key: string; title: string; description: string; l
   { key: "localSeo", title: "Local SEO", description: t("dashboard.address_opening_hours_and_coordinates"), link: "/ecx-seo/schema" },
   { key: "newsSitemap", title: t("dashboard.news_sitemap"), description: t("dashboard.news_sitemap_xml_for_google"), link: "/ecx-seo/sitemap" },
   { key: "videoSitemap", title: "Sitemap & schema video", description: t("dashboard.detects_videos_in_posts_video"), link: "/ecx-seo/sitemap" },
-  { key: "analytics", title: "Google Analytics & Search Console", description: t("dashboard.add_ga4_tag_manager_and"), link: "/ecx-seo/settings?tab=analytics" },
+  { key: "analytics", title: "Google Analytics / Google Tag Manager", description: t("dashboard.analytics_tags"), link: "/ecx-seo/settings?tab=analytics" },
   { key: "linkCounter", title: t("dashboard.link_counter"), description: t("dashboard.count_internal_external_links_of") },
   { key: "llmsTxt", title: "llms.txt", description: t("dashboard.site_summary_for_ai_assistants"), link: "/ecx-seo/settings?tab=llms" },
 ];
