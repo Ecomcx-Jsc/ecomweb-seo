@@ -94,6 +94,78 @@ public class PluginApiTests
     }
 
     [PostgresFact]
+    public async Task NotFoundHitsAreBatchedSampledForBotsAndExpireByAge()
+    {
+        await using var host = await PluginHost.StartAsync();
+        var db = host.Db;
+        var options = host.Options;
+        Monitor404.DiscardPending();
+        var flushes = 0;
+        Task Flush() { Interlocked.Increment(ref flushes); return Task.CompletedTask; }
+        for (var i = 0; i < 5; i++) Monitor404.Record("/missing", "https://ref.example/", null, null, false, Flush);
+        for (var i = 0; i < 2000; i++) Monitor404.Record("/bot-target", null, null, null, true, Flush);
+        for (var i = 0; i < 4; i++) Monitor404.Record("/rare-bot", null, null, null, true, Flush);
+        await Monitor404.FlushAsync(db, options, CancellationToken.None);
+        await host.SqlAsync($"insert into {Monitor404.Table} (uri, hits, first_seen, last_seen) values ('/ancient', 3, now() - interval '400 days', now() - interval '400 days')");
+        Monitor404.Record("/missing", null, null, null, false, Flush);
+        Monitor404.ForceCleanup();
+        await Monitor404.FlushAsync(db, options, CancellationToken.None);
+
+        using var admin = host.Client("admin");
+        var list = (await admin.GetFromJsonAsync<JsonObject>("/404?sort=hits"))!;
+        var rows = list["items"]!.AsArray().ToDictionary(r => r!["uri"]!.GetValue<string>(), r => r!["hits"]!.GetValue<long>());
+        Assert.Equal(6, rows["/missing"]);
+        Assert.InRange(rows["/bot-target"], 1000, 3500); // 10 exact + ~1990/10 samples ×10
+        Assert.False(rows.ContainsKey("/ancient"));
+        Assert.Equal(4, rows["/rare-bot"]);
+        Assert.Equal("https://ref.example/", list["items"]!.AsArray().First(r => r!["uri"]!.GetValue<string>() == "/missing")!["referer"]!.GetValue<string>());
+        Assert.True(Monitor404.IsBot("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"));
+        Assert.False(Monitor404.IsBot("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1"));
+    }
+
+    [PostgresFact]
+    public async Task DashboardAndBulkFilterEveryPublicTypeInSql()
+    {
+        await using var host = await PluginHost.StartAsync();
+        await host.SqlAsync("""
+            create table posts (id bigint primary key, title text not null, slug text not null, type text not null, author_id bigint,
+                status text not null, excerpt text, meta jsonb not null, updated_at timestamptz not null default now(),
+                published_at timestamptz, created_at timestamptz not null default now());
+            insert into posts (id, title, slug, type, author_id, status, excerpt, meta) values
+                (1, 'Good post', 'good', 'post', 1, 'publish', '', '{"_ecx_seo":{"score":90,"description":"d","focusKeywords":["a"]}}'),
+                (2, 'Product 100%', 'product', 'product', 2, 'publish', '', '{"_ecx_seo":{"score":"oops"}}'),
+                (3, 'Draft page', 'draft', 'page', 1, 'draft', '', '{}');
+            insert into posts (id, title, slug, type, author_id, status, excerpt, meta)
+                select id, 'Old post ' || id, 'old-' || id, 'post', 2, 'publish', null, '{"_ecx_seo":{"score":30}}' from generate_series(10, 40) id;
+            """);
+        using var admin = host.Client("admin");
+        var dash = (await admin.GetFromJsonAsync<JsonObject>("/dashboard?types=post,page,product,Bad Type"))!["posts"]!;
+        Assert.Equal(33, dash["total"]!.GetValue<long>());
+        Assert.Equal(1, dash["good"]!.GetValue<long>());
+        Assert.Equal(31, dash["bad"]!.GetValue<long>());
+        Assert.Equal(1, dash["unscored"]!.GetValue<long>());
+        Assert.Equal(32, dash["noDescription"]!.GetValue<long>());
+        var fallback = (await admin.GetFromJsonAsync<JsonObject>("/dashboard"))!["posts"]!;
+        Assert.Equal(32, fallback["total"]!.GetValue<long>());
+
+        using var editor = host.Client("editor");
+        var second = (await editor.GetFromJsonAsync<JsonObject>("/bulk?type=post&filter=low&page=2"))!["result"]!;
+        Assert.Equal(31, second["total"]!.GetValue<long>());
+        Assert.Equal(2, second["totalPages"]!.GetValue<int>());
+        Assert.Equal(6, second["items"]!.AsArray().Count);
+        var search = (await editor.GetFromJsonAsync<JsonObject>("/bulk?type=product&search=100%25"))!["result"]!;
+        Assert.Equal(1, search["total"]!.GetValue<long>());
+        var noMatch = (await editor.GetFromJsonAsync<JsonObject>("/bulk?type=product&search=10_"))!["result"]!;
+        Assert.Equal(0, noMatch["total"]!.GetValue<long>());
+
+        using var author = host.Client("author");
+        var own = (await author.GetFromJsonAsync<JsonObject>("/bulk?type=post"))!["result"]!;
+        Assert.Equal(1, own["total"]!.GetValue<long>());
+        using var denied = await author.GetAsync("/bulk?type=page");
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+    }
+
+    [PostgresFact]
     public async Task KeywordCheckFiltersBeforeTheLimitAndChecksTheAuthorsPermissions()
     {
         await using var host = await PluginHost.StartAsync();
@@ -158,6 +230,36 @@ public class PluginApiTests
         Assert.Single(rules!["items"]!.AsArray());
         var remaining = await editor.GetFromJsonAsync<JsonObject>("/404");
         Assert.Contains(remaining!["items"]!.AsArray(), row => row!["uri"]!.GetValue<string>() == "/blocked");
+    }
+
+    [PostgresFact]
+    public async Task CsvPreviewReportsDuplicatesAndExportKeepsGroupedSourcesAndCase()
+    {
+        await using var host = await PluginHost.StartAsync();
+        using var admin = host.Client("admin");
+        const string file = "source,target,type,comparison,status,ignore_case,rule\n/Old,/new,301,exact,active,false,7\n/older,/new,301,exact,active,true,7\n/x,/y\n/X,/z\n,/broken\n";
+        using var preview = await admin.PostAsJsonAsync("/redirects/import", new { csv = file, dryRun = true });
+        var dry = (await preview.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Equal(2, dry["added"]!.GetValue<int>());
+        Assert.Equal(1, dry["duplicateCount"]!.GetValue<int>());
+        Assert.Equal(5, dry["duplicates"]!.AsArray()[0]!["line"]!.GetValue<int>());
+        Assert.Equal(6, dry["errors"]!.AsArray()[0]!["line"]!.GetValue<int>());
+        var empty = (await admin.GetFromJsonAsync<JsonObject>("/redirects/export"))!;
+        Assert.Equal(0, empty["count"]!.GetValue<int>());
+
+        using var real = await admin.PostAsJsonAsync("/redirects/import", new { csv = file });
+        Assert.Equal(2, (await real.Content.ReadFromJsonAsync<JsonObject>())!["added"]!.GetValue<int>());
+        var export = (await admin.GetFromJsonAsync<JsonObject>("/redirects/export"))!;
+        Assert.Equal(2, export["count"]!.GetValue<int>());
+        var lines = export["csv"]!.GetValue<string>().Trim().Split('\n');
+        Assert.Equal(4, lines.Length);
+        Assert.StartsWith("/Old,/new,301,exact,active,false,", lines[1]);
+        Assert.Equal(lines[1].Split(',')[6], lines[2].Split(',')[6]);
+
+        using var again = await admin.PostAsJsonAsync("/redirects/import", new { csv = export["csv"]!.GetValue<string>(), dryRun = true });
+        var repeat = (await again.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Equal(0, repeat["added"]!.GetValue<int>());
+        Assert.Equal(3, repeat["duplicateCount"]!.GetValue<int>());
     }
 
     [PostgresFact]
@@ -265,6 +367,9 @@ public class PluginApiTests
             }
         }
 
+        public IDbConnectionFactory Db => app.Services.GetRequiredService<IDbConnectionFactory>();
+        public IOptionStore Options => app.Services.GetRequiredService<IOptionStore>();
+
         public HttpClient Client(string role)
         {
             var client = app.GetTestClient();
@@ -354,7 +459,7 @@ public class PluginApiTests
             string[] caps = role switch
             {
                 "admin" => [Caps.Edit, Caps.Settings, Caps.Monitor404, Caps.Redirects],
-                "editor" => [Caps.Edit, Caps.Monitor404, Caps.Redirects, "edit_posts", "edit_others_posts", "edit_pages", "edit_others_pages"],
+                "editor" => [Caps.Edit, Caps.Monitor404, Caps.Redirects, "edit_posts", "edit_others_posts", "edit_pages", "edit_others_pages", "edit_product", "edit_others_product"],
                 "author" => [Caps.Edit, "edit_posts"],
                 "monitor" => [Caps.Monitor404],
                 "redirects" => [Caps.Redirects],

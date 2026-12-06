@@ -27,6 +27,43 @@ function youtubeId(src: string) {
   return src.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([\w-]{6,})/)?.[1] ?? null;
 }
 
+/** Slug of a heading, as the theme SDK makes it: plain letters and digits joined by "-". */
+export const headingSlug = (text: string) =>
+  text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+/**
+ * Gives every rich-text heading a unique anchor in document order ("gioi-thieu", "gioi-thieu-2"…) so two headings
+ * with the same text no longer share an id. Anchors set in the editor are kept and reserved first.
+ * Returns new blocks (the input is not changed) and the headings with their final ids, for the table of contents.
+ */
+export function anchorHeadings<T extends { type: string; data?: any }>(blocks: T[]): { blocks: T[]; headings: Array<{ level: number; id: string; text: string }> } {
+  const used = new Set<string>();
+  const reserve = (n: any) => {
+    if (!n || typeof n !== "object") return;
+    if (n.type === "heading") { const own = n.attrs?.anchor ?? n.attrs?.id; if (own) used.add(String(own)); return; }
+    for (const c of n.content ?? []) reserve(c);
+  };
+  for (const b of blocks) if (b.type === "richtext") reserve(b.data);
+  const headings: Array<{ level: number; id: string; text: string }> = [];
+  const walk = (n: any): any => {
+    if (!n || typeof n !== "object") return n;
+    if (n.type === "heading") {
+      const text = nodeText(n).trim();
+      const level = Math.min(6, Math.max(1, Number(n.attrs?.level) || 2));
+      const own = n.attrs?.anchor ?? n.attrs?.id;
+      if (own) { headings.push({ level, id: String(own), text }); return n; }
+      const base = headingSlug(text) || "section";
+      let id = base;
+      for (let i = 2; used.has(id); i++) id = `${base}-${i}`;
+      used.add(id);
+      headings.push({ level, id, text });
+      return { ...n, attrs: { ...(n.attrs ?? {}), anchor: id } };
+    }
+    return n.content ? { ...n, content: n.content.map(walk) } : n;
+  };
+  return { blocks: blocks.map((b) => (b.type === "richtext" && b.data ? { ...b, data: walk(b.data) } : b)), headings };
+}
+
 export function extract(doc: ContentDoc | null | undefined, includeLinks = true): Extracted {
   const out: Extracted = { text: "", paragraphs: [], headings: [], links: [], images: [], videos: [], hasToc: false };
   const texts: string[] = [];

@@ -18,7 +18,7 @@ public sealed record RedirectRow(long Id, List<RedirectSource> Sources, string T
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? LastAccessedAt);
 public sealed record BulkInput(string Action, List<long> Ids);
 public sealed record PathInput(string Path);
-public sealed record ImportInput(string? Csv);
+public sealed record ImportInput(string? Csv, bool DryRun = false);
 
 /// <summary>
 /// Chuyển hướng: mỗi quy tắc có nhiều nguồn (khớp chính xác / chứa / bắt đầu / kết thúc / regex), đích, mã 301/302/307/410/451.
@@ -49,7 +49,7 @@ public static class Redirects
         else GoneStatusCode.SetValue(request, status);
     }
 
-    private static volatile List<RedirectRule>? _rules;
+    private static volatile RuleIndex? _rules;
     private static DateTimeOffset _loadedAt;
     private static readonly SemaphoreSlim LoadLock = new(1, 1);
     public static void Invalidate() => _rules = null;
@@ -239,42 +239,63 @@ public static class Redirects
                 return Results.Ok(new { matched = true, id = m.Rule.Id, target, type = EffectiveStatus(m.Rule.Type) });
             }).RequireCapability(Caps.Redirects);
 
-            // CSV: nguồn,đích,mã,kiểu khớp
+            // CSV: source,target,type,comparison,status,ignore_case,rule — rows sharing a "rule" key form one rule with several sources
             r.MapGet("/redirects/export", async (IDbConnectionFactory db, CancellationToken ct) =>
             {
                 await using var conn = await db.OpenAsync(ct);
                 var rows = await Db.QueryAsync(conn, $"select {Cols} from {Table} order by id", Read, ct);
-                var sb = new StringBuilder("source,target,type,comparison,status\n");
-                foreach (var row in rows)
-                    foreach (var src in row.Sources)
-                        sb.Append(Csv(src.Pattern)).Append(',').Append(Csv(row.Target)).Append(',').Append(row.Type).Append(',').Append(src.Comparison).Append(',').Append(row.Status).Append('\n');
-                return Results.Ok(new { csv = sb.ToString(), count = rows.Count });
+                return Results.Ok(new { csv = ExportCsv(rows), count = rows.Count });
             }).RequireCapability(Caps.Redirects);
 
             r.MapPost("/redirects/import", async (ImportInput body, IDbConnectionFactory db, IOptionStore options, IHookBus hooks, CancellationToken ct) =>
             {
                 var text = body.Csv ?? "";
                 if (text.Length > 5_000_000) return Results.Json(new { title = Text.T("ecomcx-seo:redirects.file_too_large_max_5mb") }, statusCode: 413);
-                int added = 0, skipped = 0;
                 var site = await SiteAsync(options, ct);
                 await using var conn = await db.OpenAsync(ct);
+                // One transaction: the preview rolls back, the real import commits all rules or none
                 await using var tx = await BeginWriteAsync(conn, ct);
-                var rules = ActiveRules(await ReadRowsAsync(conn, ct));
-                foreach (var line in text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0))
+                var existing = await ReadRowsAsync(conn, ct);
+                var rules = ActiveRules(existing);
+                var taken = new Dictionary<string, long>(StringComparer.Ordinal);
+                foreach (var row in existing) foreach (var src in row.Sources) taken.TryAdd(SourceKey(src), row.Id);
+                var (parsed, invalid) = ParseImport(text);
+                var errors = invalid.Select(line => new ImportProblem(line, "", Text.T("ecomcx-seo:redirects.import_unreadable_row"))).ToList();
+                var duplicates = new List<ImportProblem>();
+                var added = 0;
+                foreach (var (line, input) in parsed)
                 {
-                    var cols = ParseCsvLine(line);
-                    if (cols.Count < 2 || cols[0].Equals("source", StringComparison.OrdinalIgnoreCase)) { skipped++; continue; }
-                    var type = cols.Count > 2 && int.TryParse(cols[2], out var t) && Types.Contains(t) ? t : 301;
-                    var cmp = cols.Count > 3 && ComparisonOk(cols[3]) ? cols[3] : "exact";
-                    var input = new RedirectInput([new RedirectSource(cols[0], cmp)], cols[1], type, cols.Count > 4 && cols[4] == "inactive" ? "inactive" : "active");
-                    if (Validate(input, rules, site) is not null) { skipped++; continue; }
-                    var id = await InsertAsync(conn, input, ct);
-                    if (input.Status == "active") rules.Add(ToRule(id, input));
+                    var fresh = new List<RedirectSource>();
+                    foreach (var src in input.Sources)
+                    {
+                        var clean = src with { Pattern = src.Comparison == "regex" ? src.Pattern.Trim() : Normalize(src.Pattern) };
+                        if (taken.TryGetValue(SourceKey(clean), out var owner))
+                            duplicates.Add(new(line, clean.Pattern, owner > 0 ? Text.T("ecomcx-seo:redirects.import_duplicate_existing", new { id = owner }) : Text.T("ecomcx-seo:redirects.import_duplicate_in_file")));
+                        else { fresh.Add(clean); taken[SourceKey(clean)] = 0; }
+                    }
+                    if (fresh.Count == 0) continue;
+                    var rule = input with { Sources = fresh };
+                    if (Validate(rule, rules, site) is not null)
+                    {
+                        errors.Add(new(line, fresh[0].Pattern, Text.T("ecomcx-seo:redirects.import_invalid_rule")));
+                        foreach (var src in fresh) taken.Remove(SourceKey(src));
+                        continue;
+                    }
+                    var id = await InsertAsync(conn, rule, ct);
+                    if (rule.Status == "active") rules.Add(ToRule(id, rule));
                     added++;
                 }
-                await tx.CommitAsync(ct);
-                await ChangedAsync(hooks, ct);
-                return Results.Ok(new { added, skipped });
+                if (body.DryRun) await tx.RollbackAsync(ct);
+                else
+                {
+                    await tx.CommitAsync(ct);
+                    if (added > 0) await ChangedAsync(hooks, ct);
+                }
+                return Results.Ok(new
+                {
+                    dryRun = body.DryRun, added, skipped = duplicates.Count + errors.Count,
+                    duplicates = duplicates.Take(200), errors = errors.Take(200), duplicateCount = duplicates.Count, errorCount = errors.Count,
+                });
             }).RequireCapability(Caps.Redirects);
         });
     }
@@ -349,7 +370,7 @@ public static class Redirects
     internal static async Task<Uri?> SiteAsync(IOptionStore options, CancellationToken ct) =>
         RedirectMatching.WebUri(await IndexNow.SiteUrlAsync(options, ct));
 
-    private static async Task<List<RedirectRule>> RulesAsync(IDbConnectionFactory db, CancellationToken ct, bool force = false)
+    private static async Task<RuleIndex> RulesAsync(IDbConnectionFactory db, CancellationToken ct, bool force = false)
     {
         var cached = _rules;
         if (!force && cached is not null && DateTimeOffset.UtcNow - _loadedAt < TimeSpan.FromSeconds(30)) return cached;
@@ -358,7 +379,7 @@ public static class Redirects
         {
             if (!force && _rules is { } again && DateTimeOffset.UtcNow - _loadedAt < TimeSpan.FromSeconds(30)) return again;
             await using var conn = await db.OpenAsync(ct);
-            var rules = ActiveRules(await ReadRowsAsync(conn, ct, activeOnly: true));
+            var rules = new RuleIndex(ActiveRules(await ReadRowsAsync(conn, ct, activeOnly: true)));
             _rules = rules;
             _loadedAt = DateTimeOffset.UtcNow;
             return rules;
@@ -379,7 +400,55 @@ public static class Redirects
         catch { /* đếm lượt không được thì bỏ qua, không ảnh hưởng chuyển hướng */ }
     }
 
-    private static string Csv(string v) => v.IndexOfAny([',', '"', '\n']) >= 0 ? $"\"{v.Replace("\"", "\"\"")}\"" : v;
+    private static string Csv(string v) => v.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? $"\"{v.Replace("\"", "\"\"")}\"" : v;
+
+    public sealed record ImportProblem(int Line, string Source, string Reason);
+
+    private static string SourceKey(RedirectSource s) => $"{s.Comparison}\u0001{(s.IgnoreCase ? s.Pattern.ToLowerInvariant() : s.Pattern)}";
+
+    internal static string ExportCsv(IEnumerable<RedirectRow> rows)
+    {
+        var sb = new StringBuilder("source,target,type,comparison,status,ignore_case,rule\n");
+        foreach (var row in rows)
+            foreach (var src in row.Sources)
+                sb.Append(Csv(src.Pattern)).Append(',').Append(Csv(row.Target)).Append(',').Append(row.Type).Append(',').Append(src.Comparison)
+                    .Append(',').Append(row.Status).Append(',').Append(src.IgnoreCase ? "true" : "false").Append(',').Append(row.Id).Append('\n');
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Reads the export format (and the older 2–5 column one). Consecutive rows with the same "rule" key become one rule;
+    /// target, type and status come from its first row. Returns line numbers of rows that could not be read.
+    /// </summary>
+    internal static (List<(int Line, RedirectInput Input)> Rules, List<int> Invalid) ParseImport(string text)
+    {
+        var rules = new List<(int, RedirectInput)>();
+        var invalid = new List<int>();
+        var lines = text.Split('\n');
+        string? group = null;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var line = lines[i].TrimEnd('\r');
+            if (line.Trim().Length == 0) continue;
+            var cols = ParseCsvLine(line);
+            if (cols[0].Equals("source", StringComparison.OrdinalIgnoreCase)) continue;
+            if (cols.Count < 2 || cols[0].Length == 0) { invalid.Add(i + 1); group = null; continue; }
+            var cmp = cols.Count > 3 && ComparisonOk(cols[3]) ? cols[3] : "exact";
+            var ignoreCase = !(cols.Count > 5 && cols[5].Equals("false", StringComparison.OrdinalIgnoreCase));
+            var source = new RedirectSource(cols[0], cmp, ignoreCase);
+            var key = cols.Count > 6 && cols[6].Length > 0 ? cols[6] : null;
+            if (key is not null && key == group && rules.Count > 0)
+            {
+                var (first, last) = rules[^1];
+                rules[^1] = (first, last with { Sources = [.. last.Sources, source] });
+                continue;
+            }
+            var type = cols.Count > 2 && int.TryParse(cols[2], out var t) && Types.Contains(t) ? t : 301;
+            rules.Add((i + 1, new RedirectInput([source], cols[1], type, cols.Count > 4 && cols[4] == "inactive" ? "inactive" : "active")));
+            group = key;
+        }
+        return (rules, invalid);
+    }
 
     private static List<string> ParseCsvLine(string line)
     {

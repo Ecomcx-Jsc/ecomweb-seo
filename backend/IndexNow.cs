@@ -43,10 +43,16 @@ public static class IndexNow
             """, $"drop table if exists {Table}");
 
         // Sửa bài đã đăng → gửi lại; đăng lần đầu (kể cả đăng theo lịch) do post.published xử lý
-        ctx.Hooks.On<PostEvent>(HookNames.PostSaved, (e, h) =>
-            e.Post.Status == "publish" && e.Previous?.Status == "publish" ? QueueAsync(h.Services, e.Post) : Task.CompletedTask);
+        // The old address too when it stops working (slug change, unpublish, newly noindex), so engines drop it instead of waiting for a recrawl.
+        ctx.Hooks.On<PostEvent>(HookNames.PostSaved, async (e, h) =>
+        {
+            if (e.Previous?.Status != "publish") return;
+            if (e.Post.Status == "publish") await QueueAsync(h.Services, e.Post);
+            if (e.Post.Status != "publish" || e.Previous.Link != e.Post.Link) await QueueAsync(h.Services, e.Previous, removal: true);
+            else if (!await IndexableAsync(h.Services, e.Post) && await IndexableAsync(h.Services, e.Previous)) await QueueAsync(h.Services, e.Post, removal: true);
+        });
         ctx.Hooks.On<PostEvent>(HookNames.PostPublished, (e, h) => QueueAsync(h.Services, e.Post));
-        ctx.Hooks.On<PostEvent>(HookNames.PostDeleted, (e, h) => e.Post.Status == "publish" ? QueueAsync(h.Services, e.Post) : Task.CompletedTask);
+        ctx.Hooks.On<PostEvent>(HookNames.PostDeleted, (e, h) => e.Post.Status == "publish" ? QueueAsync(h.Services, e.Post, removal: true) : Task.CompletedTask);
 
         ctx.Endpoints.Map(r =>
         {
@@ -94,14 +100,22 @@ public static class IndexNow
     /// Gửi qua hàng đợi việc nền của CMS: không làm chậm việc lưu bài, không mất khi hệ thống khởi động lại,
     /// tự thử lại khi máy tìm kiếm bận/lỗi. Sửa bài nhiều lần liên tiếp chỉ gửi một lần (chống trùng theo đường dẫn, chờ 10 giây).
     /// </summary>
-    private static async Task QueueAsync(IServiceProvider services, PostDto post)
+    /// <param name="removal">The URL no longer serves an indexable page (deleted, unpublished, moved, noindex): send it anyway.</param>
+    private static async Task QueueAsync(IServiceProvider services, PostDto post, bool removal = false)
     {
         var s = await SeoSettings.LoadAsync(services.GetRequiredService<IOptionStore>(), CancellationToken.None);
         if (!SeoSettings.Bool(s["modules"]?["indexNow"], true) || !SeoSettings.Bool(s["indexNow"]?["autoSubmit"], true)) return;
         if (!SeoSettings.Strings(s["indexNow"]?["postTypes"]).Contains(post.Type)) return;
-        if (SeoSettings.Bool(post.Meta[SeoMeta.MetaKey]?["robots"]?["noindex"])) return;
+        if (string.IsNullOrEmpty(post.Link)) return;
+        if (!removal && SeoSettings.PostNoindex(s, post.Type, post.Meta[SeoMeta.MetaKey], post.PasswordProtected)) return;
         await services.GetRequiredService<IJobQueue>().EnqueueAsync(JobType, new IndexNowJob(post.Link),
             new JobOptions { DedupKey = $"{JobType}:{post.Link}", Delay = TimeSpan.FromSeconds(10) });
+    }
+
+    private static async Task<bool> IndexableAsync(IServiceProvider services, PostDto post)
+    {
+        var s = await SeoSettings.LoadAsync(services.GetRequiredService<IOptionStore>(), CancellationToken.None);
+        return !SeoSettings.PostNoindex(s, post.Type, post.Meta[SeoMeta.MetaKey], post.PasswordProtected);
     }
 
     private static void RegisterJob(IPluginContext ctx) =>

@@ -5,7 +5,7 @@ import { Breadcrumbs, ContactInfo, Faq, HtmlSitemap, Toc } from "./components";
 import { ogLocale, pageSeo, seoSettings } from "./lib/page";
 import { buildGraph } from "./lib/schema";
 import { analyticsTags, on, type SeoSettings } from "./lib/settings";
-import { extract, wordCount } from "./lib/text";
+import { anchorHeadings, extract, wordCount } from "./lib/text";
 import { cleanSeparators } from "./lib/vars";
 import { indexNowKey, llmsTxt, newsSitemap, sitemapMain, sitemapXsl, videoSitemap } from "./routes";
 import "./ecx-seo.css";
@@ -153,9 +153,10 @@ function imageAlt(s: SeoSettings, siteTitle: string, postTitle: string, src: str
   return format.replace(/%filename%/g, file).replace(/%title%/g, postTitle).replace(/%sitename%/g, siteTitle).replace(/%count\(title\)%/g, "").replace(/\s+/g, " ").trim();
 }
 
-function transformBlocks(blocks: Block[], site: Site, postTitle: string): Block[] {
+function transformBlocks(input: Block[], site: Site, postTitle: string): Block[] {
   const s = seoSettings(site);
-  if (!s) return blocks;
+  if (!s) return input;
+  const blocks = anchorHeadings(input).blocks;
   const links = linkRules(site, s);
   const img = s.modules?.imageSeo !== false ? s.imageSeo : null;
   const walk = (n: any): any => {
@@ -163,7 +164,8 @@ function transformBlocks(blocks: Block[], site: Site, postTitle: string): Block[
     let node = n;
     if (img && n.type === "image" && n.attrs?.src) {
       const attrs = { ...n.attrs };
-      if (img.addMissingAlt && !attrs.alt) attrs.alt = imageAlt(s, site.title, postTitle, attrs.src, img.altFormat || "%filename%");
+      // alt="" set on purpose marks a decorative image: only a missing alt is filled
+      if (img.addMissingAlt && attrs.alt == null) attrs.alt = imageAlt(s, site.title, postTitle, attrs.src, img.altFormat || "%filename%");
       if (img.addMissingTitle && !attrs.title) attrs.title = imageAlt(s, site.title, postTitle, attrs.src, img.titleFormat || "%title%");
       node = { ...n, attrs };
     }

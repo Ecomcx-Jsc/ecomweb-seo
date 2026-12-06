@@ -1,8 +1,7 @@
 // File ở gốc website do plugin phục vụ (khai báo trong plugin.json → frontend.routes).
 import { applyFilters, cmsFetch, getPosts, pluginFetch, type Post, type Site } from "@ecomcx/ecomweb-theme-sdk";
 import { seoSettings } from "./lib/page";
-import { on } from "./lib/settings";
-import type { PostSeo } from "./lib/settings";
+import { inSitemap, on, postNoindex } from "./lib/settings";
 import { extract, stripTags, youtubeEmbed, youtubeThumb } from "./lib/text";
 import { words } from "./lib/words";
 
@@ -10,12 +9,32 @@ const xmlEscape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").
 const xml = (body: string) => new Response(`<?xml version="1.0" encoding="UTF-8"?>\n${body}`, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=600" } });
 const text = (body: string) => new Response(body, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=600" } });
 const notFound = () => new Response("Not found", { status: 404 });
-const visible = (p: Post) => !((p.extra as any)?.ecxSeo as PostSeo | undefined)?.robots?.noindex && !(p as any).passwordProtected;
 const abs = (base: string, u: string) => (/^https?:\/\//.test(u) ? u : base + (u.startsWith("/") ? u : "/" + u));
+/** The content API failed: tell crawlers to come back instead of serving an empty (or partial) list they would trust. */
+const unavailable = () => new Response("Temporarily unavailable, try again later.", {
+  status: 503, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "retry-after": "300" },
+});
 
-async function recent(site: Site, types: string[], per: number, withContent = false) {
-  const lists = await Promise.all(types.map((type) => getPosts({ type, perPage: per, orderBy: "date", order: "desc", withContent, locale: site.locale }).catch(() => ({ items: [] as Post[] }))));
-  return lists.flatMap((l) => l.items).filter(visible);
+const PER_PAGE = 100;
+
+/**
+ * Newest posts of each type, page by page, until `stop` says the rest is too old or `max` posts per type are read.
+ * A failed request throws so the route answers 503 rather than a short sitemap.
+ */
+async function newest(site: Site, types: string[], opts: { max: number; withContent?: boolean; stop?: (p: Post) => boolean }) {
+  const lists = await Promise.all(types.map(async (type) => {
+    const out: Post[] = [];
+    for (let page = 1; out.length < opts.max; page++) {
+      const r = await getPosts({ type, perPage: PER_PAGE, page, orderBy: "date", order: "desc", withContent: opts.withContent, locale: site.locale });
+      for (const p of r.items) {
+        if (opts.stop?.(p)) return out;
+        out.push(p);
+      }
+      if (!r.items.length || page >= (r.totalPages ?? 1)) break;
+    }
+    return out.slice(0, opts.max);
+  }));
+  return lists.flat();
 }
 
 /** Sitemap Google News: bài 2 ngày gần nhất (tối đa 1000). */
@@ -25,8 +44,13 @@ export async function newsSitemap(_req: Request, { site }: { site: Site }) {
   const base = site.url.replace(/\/$/, "");
   const since = Date.now() - 2 * 86_400_000;
   const exclude = new Set((s.sitemap.news.excludeTerms ?? []).map(Number));
-  const posts = (await recent(site, s.sitemap.news.postTypes?.length ? s.sitemap.news.postTypes : ["post"], 100))
-    .filter((p) => p.publishedAt && Date.parse(p.publishedAt) >= since && !((p.terms?.category ?? []) as any[]).some((c) => exclude.has(c.id)))
+  const types = s.sitemap.news.postTypes?.length ? s.sitemap.news.postTypes : ["post"];
+  let found: Post[];
+  try { found = await newest(site, types, { max: 1000, stop: (p) => !!p.publishedAt && Date.parse(p.publishedAt) < since }); }
+  catch { return unavailable(); }
+  const posts = found
+    .filter((p) => p.publishedAt && Date.parse(p.publishedAt) >= since && inSitemap(s, p) && !((p.terms?.category ?? []) as any[]).some((c) => exclude.has(c.id)))
+    .sort((a, b) => Date.parse(b.publishedAt!) - Date.parse(a.publishedAt!))
     .slice(0, 1000);
   const name = s.sitemap.news.publicationName || site.title;
   return xml(`<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
@@ -46,7 +70,9 @@ export async function videoSitemap(_req: Request, { site }: { site: Site }) {
   const s = seoSettings(site);
   if (!s?.modules?.videoSitemap) return notFound();
   const base = site.url.replace(/\/$/, "");
-  const posts = await recent(site, s.sitemap.video.postTypes?.length ? s.sitemap.video.postTypes : ["post", "page"], 200, true);
+  let posts: Post[];
+  try { posts = (await newest(site, s.sitemap.video.postTypes?.length ? s.sitemap.video.postTypes : ["post", "page"], { max: 2000, withContent: true })).filter((p) => inSitemap(s, p)); }
+  catch { return unavailable(); }
   const entries: string[] = [];
   for (const p of posts) {
     const videos = extract(p.content as any).videos;
@@ -79,7 +105,9 @@ export async function llmsTxt(_req: Request, { site }: { site: Site }) {
   const w = words(site);
   const label: Record<string, string> = { post: w.posts, page: w.pages };
   for (const type of cfg.postTypes?.length ? cfg.postTypes : ["post", "page"]) {
-    const items = await recent(site, [type], Math.min(200, cfg.limit || 50));
+    let items: Post[];
+    try { items = (await newest(site, [type], { max: Math.min(200, cfg.limit || 50) })).filter((p) => !postNoindex(s, p)); }
+    catch { return unavailable(); }
     if (!items.length) continue;
     lines.push(`## ${label[type] ?? type}`, "");
     for (const p of items) lines.push(`- [${p.title}](${abs(base, p.link)})${p.excerpt ? `: ${stripTags(p.excerpt).slice(0, 200)}` : ""}`);
@@ -105,7 +133,9 @@ export async function sitemapMain(_req: Request, { site }: { site: Site }) {
   if (!on(seoSettings(site), "sitemap")) return notFound();
   const base = site.url.replace(/\/$/, "");
   type Row = { loc: string; lastmod?: string | null; type: string; alternates?: Record<string, string>; images?: string[]; priority?: number | null; changeFrequency?: string | null };
-  const rows = await cmsFetch<Row[]>("/sitemap", { tags: ["posts"] }).catch(() => [] as Row[]);
+  let rows: Row[];
+  try { rows = await cmsFetch<Row[]>("/sitemap", { tags: ["posts"] }); }
+  catch { return unavailable(); }
   const list = await applyFilters("sitemap.entries", [
     { url: base + "/", changeFrequency: "daily", priority: 1 } as any,
     ...rows.map((u) => ({

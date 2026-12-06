@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
 import { AiIcon, Button, Card, EmptyState, Input, PageHeader, Select, Tabs, api, notify, useAi } from "@ecomcx/ecomweb-admin-sdk";
-import { API, Hint, Icon, Loading, Pending, ScoreBadge, StatusIcon } from "../ui";
+import { API, Hint, Icon, Loading, Pending, ScoreBadge, StatusIcon, publicTypesParam, useContentTypes } from "../ui";
 import { useHashTab } from "./titles";
 import { t } from "../i18n";
 import { useSeoQuery } from "../requests";
 
 type Status = "pass" | "warning" | "fail" | "info";
 interface AuditItem { id: string; group: string; title: string; status: Status; message: string; args?: string[] | null; items?: Array<{ postId: number; title: string; type?: string }> | null }
-interface Audit { score: number; at: string; items: AuditItem[] }
+interface Audit { score: number; at: string; items: AuditItem[]; scope?: { types: string[]; checked: number; total: number } }
 interface Competitor { url: string; score: number; items: AuditItem[]; timeMs: number; size: number }
 
 const GROUPS: Record<string, string> = { basic: t("analysis.basics"), content: t("analysis.content"), config: t("analysis.seo_configuration"), homepage: t("analysis.home"), sample: t("analysis.sample_page"), page: t("analysis.page") };
@@ -78,12 +78,13 @@ function Results({ items }: { items: AuditItem[] }) {
 }
 
 function SiteAudit() {
+  const content = useContentTypes();
   const audit = useSeoQuery<Audit | null>(`${API}/analysis/site`);
   const { data, reload } = audit;
   const [busy, setBusy] = useState(false);
   async function run() {
     setBusy(true);
-    try { await api.post(`${API}/analysis/site`); reload(); notify.success(t("analysis.analysis_complete")); }
+    try { await api.post(`${API}/analysis/site?types=${publicTypesParam(content.postTypes, true)}`); reload(); notify.success(t("analysis.analysis_complete")); }
     catch (e) { notify.error((e as Error).message); } finally { setBusy(false); }
   }
   return (
@@ -95,6 +96,7 @@ function SiteAudit() {
           <div className="ecx-flex" style={{ marginBottom: 14, gap: 14 }}>
             <ScoreBadge score={data.score} size="lg" />
             <div className="ecx-muted">{t("analysis.last_run", { value: new Date(data.at).toLocaleString() })}</div>
+            {data.scope && <div className="ecx-muted">{t(data.scope.checked < data.scope.total ? "analysis.scope_sampled" : "analysis.scope_all", { checked: data.scope.checked, total: data.scope.total, types: data.scope.types.join(", ") })}</div>}
           </div>
           <Results items={data.items} />
         </>

@@ -7,6 +7,69 @@ internal sealed record RedirectRule(long Id, IReadOnlyList<(RedirectSource Sourc
     public bool Gone => Type is 410 or 451;
 }
 
+/// <summary>
+/// Active rules with lookup tables, so a request checks only the exact and prefix rules that can match its path
+/// (plus contains/end/regex rules, which still need a scan). Rule order (by id) still decides which one wins.
+/// </summary>
+internal sealed class RuleIndex : IReadOnlyList<RedirectRule>
+{
+    private readonly IReadOnlyList<RedirectRule> _rules;
+    private readonly Dictionary<string, List<int>> _exact = new(StringComparer.Ordinal), _exactCi = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<int>> _prefix = new(StringComparer.Ordinal), _prefixCi = new(StringComparer.OrdinalIgnoreCase);
+    private readonly int[] _prefixLengths;
+    private readonly int[] _scan;
+
+    public RuleIndex(IReadOnlyList<RedirectRule> rules)
+    {
+        _rules = rules;
+        var scan = new List<int>();
+        var lengths = new SortedSet<int>();
+        for (var i = 0; i < rules.Count; i++)
+        {
+            var needsScan = false;
+            foreach (var (source, _) in rules[i].Sources)
+            {
+                switch (source.Comparison)
+                {
+                    case "exact": Add(source.IgnoreCase ? _exactCi : _exact, source.Pattern, i); break;
+                    case "start": Add(source.IgnoreCase ? _prefixCi : _prefix, source.Pattern, i); lengths.Add(source.Pattern.Length); break;
+                    default: needsScan = true; break;
+                }
+            }
+            if (needsScan) scan.Add(i);
+        }
+        _prefixLengths = [.. lengths];
+        _scan = [.. scan];
+    }
+
+    private static void Add(Dictionary<string, List<int>> map, string key, int index)
+    {
+        if (!map.TryGetValue(key, out var list)) map[key] = list = [];
+        if (list.Count == 0 || list[^1] != index) list.Add(index);
+    }
+
+    /// <summary>Rules that may match <paramref name="path"/>, in rule order.</summary>
+    public IEnumerable<RedirectRule> Candidates(string path)
+    {
+        var hits = new SortedSet<int>(_scan);
+        if (_exact.TryGetValue(path, out var a)) hits.UnionWith(a);
+        if (_exactCi.TryGetValue(path, out var b)) hits.UnionWith(b);
+        foreach (var length in _prefixLengths)
+        {
+            if (length > path.Length) break;
+            var head = path[..length];
+            if (_prefix.TryGetValue(head, out var c)) hits.UnionWith(c);
+            if (_prefixCi.TryGetValue(head, out var d)) hits.UnionWith(d);
+        }
+        foreach (var i in hits) yield return _rules[i];
+    }
+
+    public RedirectRule this[int index] => _rules[index];
+    public int Count => _rules.Count;
+    public IEnumerator<RedirectRule> GetEnumerator() => _rules.GetEnumerator();
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+}
+
 internal static class RedirectMatching
 {
     public static RedirectRule Compile(long id, IEnumerable<RedirectSource> sources, string target, int type) =>
@@ -80,7 +143,7 @@ internal static class RedirectMatching
 
     private static (RedirectRule Rule, string Target)? Match(IReadOnlyList<RedirectRule> rules, string path)
     {
-        foreach (var rule in rules)
+        foreach (var rule in rules is RuleIndex index ? index.Candidates(path) : rules)
             if (TargetFor(rule, path) is { } target && (rule.Gone || IsTarget(target)))
                 return (rule, target);
         return null;

@@ -24,7 +24,7 @@ public static partial class Analysis
     {
         ctx.Endpoints.Map(r =>
         {
-            r.MapPost("/analysis/site", async (IOptionStore options, IDbConnectionFactory db, CancellationToken ct) =>
+            r.MapPost("/analysis/site", async (string? types, IOptionStore options, IDbConnectionFactory db, CancellationToken ct) =>
             {
                 var items = new List<AuditItem>();
                 var s = await SeoSettings.LoadAsync(options, ct);
@@ -49,7 +49,8 @@ public static partial class Analysis
                     structure.Contains("%postname%") ? Text.T("ecomcx-seo:analysis.the_permalink_structure_includes_the") : Text.T("ecomcx-seo:analysis.the_structure_doesn_t_include"), null, [structure]));
 
                 // ---------------------------------------------------------- Nội dung
-                var (posts, noAlt, images) = await LoadSiteContentAsync(db, ct);
+                var scope = ContentScope.Types(types);
+                var (posts, published, noAlt, images) = await LoadSiteContentAsync(db, scope, ct);
                 AuditRef Ref((long Id, string Type, string Title, string Excerpt, JsonNode? Seo, string Content) p) => new(p.Id, p.Title, p.Type);
 
                 var noDesc = posts.Where(p => SeoSettings.Str(p.Seo?["description"]).Length == 0 && p.Excerpt.Trim().Length == 0).ToList();
@@ -113,7 +114,12 @@ public static partial class Analysis
 
                 var scored = items.Where(i => i.Status != "info").ToList();
                 var score = scored.Count == 0 ? 100 : (int)Math.Round(scored.Sum(i => i.Status switch { "pass" => 1.0, "warning" => 0.5, _ => 0 }) * 100 / scored.Count);
-                var result = new JsonObject { ["score"] = score, ["at"] = DateTimeOffset.UtcNow, ["items"] = JsonSerializerNode(items) };
+                var result = new JsonObject
+                {
+                    ["score"] = score, ["at"] = DateTimeOffset.UtcNow, ["items"] = JsonSerializerNode(items),
+                    // The content checks read at most SampleLimit recent posts; the admin shows how many were checked
+                    ["scope"] = new JsonObject { ["types"] = new JsonArray([.. scope.Select(t => (JsonNode)t)]), ["checked"] = posts.Count, ["total"] = published },
+                };
                 await options.SetAsync("ecx_seo_last_audit", result, autoload: false, ct: ct);
                 return Results.Ok(result);
             }).RequireCapability(Caps.Analysis);
@@ -135,18 +141,21 @@ public static partial class Analysis
         });
     }
 
+    private const int SampleLimit = 3000;
+
     private static async Task<(List<(long Id, string Type, string Title, string Excerpt, JsonNode? Seo, string Content)> Posts,
-        long NoAlt, long Images)> LoadSiteContentAsync(IDbConnectionFactory db, CancellationToken ct)
+        long Published, long NoAlt, long Images)> LoadSiteContentAsync(IDbConnectionFactory db, string[] types, CancellationToken ct)
     {
         await using var conn = await db.OpenAsync(ct);
         var posts = await Db.QueryAsync(conn, $"""
             select id, type, title, excerpt, meta->'{SeoMeta.MetaKey}', content from posts
-            where status = 'publish' and type in ('post', 'page') order by updated_at desc limit 3000
+            where status = 'publish' and type = any(@types) order by updated_at desc limit {SampleLimit}
             """, r => (Id: r.GetInt64(0), Type: r.GetString(1), Title: r.GetString(2), Excerpt: r.GetString(3),
-                Seo: r.IsDBNull(4) ? null : JsonNode.Parse(r.GetString(4)), Content: r.IsDBNull(5) ? "" : r.GetString(5)), ct);
+                Seo: r.IsDBNull(4) ? null : JsonNode.Parse(r.GetString(4)), Content: r.IsDBNull(5) ? "" : r.GetString(5)), ct, ("types", types));
+        var published = await Db.ScalarAsync<long>(conn, "select count(*) from posts where status = 'publish' and type = any(@types)", ct, ("types", types));
         var noAlt = await Db.ScalarAsync<long>(conn, "select count(*) from media where mime_type like 'image/%' and coalesce(alt, '') = ''", ct);
         var images = await Db.ScalarAsync<long>(conn, "select count(*) from media where mime_type like 'image/%'", ct);
-        return (posts, noAlt, images);
+        return (posts, published, noAlt, images);
     }
 
     private static JsonArray JsonSerializerNode(List<AuditItem> items) =>

@@ -61,7 +61,7 @@ public static class SeoSettings
       },
       "imageSeo": { "addMissingAlt": true, "altFormat": "%filename%", "addMissingTitle": true, "titleFormat": "%title% %count(title)%", "onUpload": true, "caseChange": "none" },
       "redirections": { "autoOnSlugChange": true, "defaultType": 301, "keepQuery": true },
-      "monitor404": { "mode": "simple", "limit": 1000, "ignore": [], "ignoreQuery": true },
+      "monitor404": { "mode": "simple", "limit": 1000, "maxAgeDays": 90, "sampleBots": true, "ignore": [], "ignoreQuery": true },
       "robotsTxt": { "custom": false, "content": "" },
       "llmsTxt": { "postTypes": ["post", "page"], "limit": 50, "extra": "" },
       "indexNow": { "key": "", "postTypes": ["post", "page"], "autoSubmit": true },
@@ -218,6 +218,19 @@ public static class SeoSettings
     /// <summary>Loại nội dung bị noindex theo cài đặt chung (Tiêu đề & Meta).</summary>
     public static bool TypeNoindex(JsonObject s, string type, bool isTaxonomy) =>
         Bool(s["titles"]?[isTaxonomy ? "taxonomies" : "postTypes"]?[type]?["noindex"]);
+
+    /// <summary>
+    /// The noindex rule shared with the site's meta robots (frontend/lib/settings.ts postNoindex), sitemap.xml and IndexNow:
+    /// the post's own robots, else its type's robots, else the site-wide robots; plus "noindex this type" and password-protected posts.
+    /// </summary>
+    public static bool PostNoindex(JsonObject s, string type, JsonNode? postSeo, bool passwordProtected = false)
+    {
+        var typeSettings = s["titles"]?["postTypes"]?[type];
+        var robots = Flag(postSeo?["robots"]?["noindex"]) ?? Flag(typeSettings?["robots"]?["noindex"]) ?? Flag(s["general"]?["robots"]?["noindex"]) ?? false;
+        return robots || Bool(typeSettings?["noindex"]) || (passwordProtected && Bool(s["general"]?["noindexPasswordProtected"], true));
+    }
+
+    private static bool? Flag(JsonNode? node) => node is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;
 
     public static JsonSerializerOptions Json { get; } = new(JsonSerializerDefaults.Web);
 }

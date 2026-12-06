@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using Cms.Plugin.Sdk;
 using Cms.Plugin.Sdk.Contracts;
@@ -14,10 +15,128 @@ public sealed record NotFoundRow(long Id, string Uri, long Hits, string? Referer
 public sealed record NotFoundRedirectInput(List<long> Ids, string Target, int Type = 301);
 
 /// <summary>Theo dõi 404: website báo đường dẫn không tồn tại (core action resolve.notfound) → ghi nhận để sửa link hỏng / tạo chuyển hướng.</summary>
-public static class Monitor404
+public static partial class Monitor404
 {
     public const string Table = "ecx_seo_404";
-    private static int _inserts;
+
+    // Hits are counted in memory and written in one statement every few seconds, so a crawler hammering
+    // missing URLs costs one upsert per batch instead of one per request.
+    private sealed class Pending
+    {
+        public long Hits;
+        public string? Referer, UserAgent, Ip;
+        public DateTimeOffset First, Last;
+        public bool Flushed;
+    }
+
+    private static readonly ConcurrentDictionary<string, Pending> Buffer = new(StringComparer.Ordinal);
+    private static readonly SemaphoreSlim FlushGate = new(1, 1);
+    internal static TimeSpan FlushDelay = TimeSpan.FromSeconds(10);
+    private const int FlushAt = 500, BotSample = 10;
+    private static int _scheduled;
+    private static long _lastCleanup;
+
+    [GeneratedRegex(@"bot\b|bot/|crawl|spider|slurp|facebookexternalhit|bingpreview|mediapartners|headless|python-requests|curl/|wget/|go-http-client|okhttp|scrapy|ahrefs|semrush|mj12",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex BotAgent();
+
+    internal static bool IsBot(string? userAgent) => userAgent is { Length: > 0 } ua && BotAgent().IsMatch(ua);
+
+    /// <summary>
+    /// Counts one 404 in memory. Bots: the first 10 hits of a URL in each batch are counted exactly (new broken links
+    /// still show up with true small counts); after that bot hits are sampled 1 in 10 and counted ×10.
+    /// </summary>
+    internal static void Record(string uri, string? referer, string? userAgent, string? ip, bool sampledBot, IServiceScopeFactory scopes)
+    {
+        Record(uri, referer, userAgent, ip, sampledBot, () => FlushSafeAsync(scopes));
+    }
+
+    internal static void Record(string uri, string? referer, string? userAgent, string? ip, bool sampledBot, Func<Task> flush)
+    {
+        long weight = 1;
+        // Small counts stay exact: sampling starts once a URL has had 10 hits in this batch
+        if (sampledBot && Buffer.TryGetValue(uri, out var seen) && Interlocked.Read(ref seen.Hits) >= BotSample)
+        {
+            if (Random.Shared.Next(BotSample) != 0) return;
+            weight = BotSample;
+        }
+        var now = DateTimeOffset.UtcNow;
+        while (true)
+        {
+            var entry = Buffer.GetOrAdd(uri, _ => new Pending { First = now, Last = now });
+            lock (entry)
+            {
+                if (entry.Flushed) continue; // taken by a flush that just ran: start a new entry
+                entry.Hits += weight;
+                entry.Last = now;
+                entry.Referer = referer ?? entry.Referer;
+                entry.UserAgent = userAgent ?? entry.UserAgent;
+                entry.Ip = ip ?? entry.Ip;
+            }
+            break;
+        }
+        if (Buffer.Count >= FlushAt) _ = flush();
+        else if (Interlocked.CompareExchange(ref _scheduled, 1, 0) == 0)
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(FlushDelay);
+                Volatile.Write(ref _scheduled, 0);
+                await flush();
+            });
+    }
+
+    private static async Task FlushSafeAsync(IServiceScopeFactory scopes)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            await FlushAsync(scope.ServiceProvider.GetRequiredService<IDbConnectionFactory>(),
+                scope.ServiceProvider.GetRequiredService<IOptionStore>(), CancellationToken.None);
+        }
+        catch { /* counting 404s must never break a request; the next batch retries cleanup */ }
+    }
+
+    /// <summary>Writes buffered hits in one upsert, then (at most hourly) drops rows past the age and row limits.</summary>
+    internal static async Task FlushAsync(IDbConnectionFactory db, IOptionStore options, CancellationToken ct)
+    {
+        await FlushGate.WaitAsync(ct);
+        try
+        {
+            var batch = new List<(string Uri, Pending Hit)>();
+            foreach (var key in Buffer.Keys)
+                if (Buffer.TryRemove(key, out var entry))
+                    lock (entry) { entry.Flushed = true; batch.Add((key, entry)); }
+            var cleanup = Environment.TickCount64 - Interlocked.Read(ref _lastCleanup) > 3_600_000 || _lastCleanup == 0;
+            if (batch.Count == 0 && !cleanup) return;
+            await using var conn = await db.OpenAsync(ct);
+            if (batch.Count > 0)
+                await Db.ExecAsync(conn, $"""
+                    insert into {Table} (uri, hits, referer, user_agent, ip, first_seen, last_seen)
+                    select * from unnest(@u::text[], @h::bigint[], @r::text[], @ua::text[], @ip::text[], @f::timestamptz[], @l::timestamptz[])
+                    on conflict (uri) do update set hits = {Table}.hits + excluded.hits, last_seen = greatest({Table}.last_seen, excluded.last_seen),
+                        referer = coalesce(excluded.referer, {Table}.referer), user_agent = coalesce(excluded.user_agent, {Table}.user_agent), ip = coalesce(excluded.ip, {Table}.ip)
+                    """, ct, ("u", batch.Select(b => b.Uri).ToArray()), ("h", batch.Select(b => b.Hit.Hits).ToArray()),
+                    ("r", batch.Select(b => b.Hit.Referer).ToArray()), ("ua", batch.Select(b => b.Hit.UserAgent).ToArray()),
+                    ("ip", batch.Select(b => b.Hit.Ip).ToArray()), ("f", batch.Select(b => b.Hit.First).ToArray()), ("l", batch.Select(b => b.Hit.Last).ToArray()));
+            if (!cleanup) return;
+            Interlocked.Exchange(ref _lastCleanup, Environment.TickCount64);
+            var cfg = (await SeoSettings.LoadAsync(options, ct))["monitor404"];
+            var days = Math.Clamp(SeoSettings.Int(cfg?["maxAgeDays"], 90), 0, 3650);
+            if (days > 0)
+                await Db.ExecAsync(conn, $"delete from {Table} where last_seen < now() - make_interval(days => @d)", ct, ("d", days));
+            var limit = Math.Clamp(SeoSettings.Int(cfg?["limit"], 1000), 100, 100_000);
+            await Db.ExecAsync(conn, $"delete from {Table} where id in (select id from {Table} order by last_seen desc offset @l)", ct, ("l", limit));
+        }
+        finally { FlushGate.Release(); }
+    }
+
+    internal static void ForceCleanup() => Interlocked.Exchange(ref _lastCleanup, 0);
+
+    /// <summary>Drops hits not yet written (after the list is cleared or rows are deleted).</summary>
+    internal static void DiscardPending(IEnumerable<string>? uris = null)
+    {
+        foreach (var key in uris ?? Buffer.Keys) Buffer.TryRemove(key, out _);
+    }
 
     public static void Register(IPluginContext ctx)
     {
@@ -45,24 +164,15 @@ public static class Monitor404
             var db = h.Services.GetRequiredService<IDbConnectionFactory>();
             if (await Redirects.IsGoneAsync(db, uri, await Redirects.SiteAsync(h.Services.GetRequiredService<IOptionStore>(), h.CancellationToken), h.CancellationToken)) return; // 410/451 là chủ ý, không phải link hỏng
             var advanced = SeoSettings.Str(cfg["mode"], "simple") == "advanced";
-            await using var conn = await db.OpenAsync(h.CancellationToken);
-            await Db.ExecAsync(conn, $"""
-                insert into {Table} (uri, referer, user_agent, ip) values (@u, @r, @ua, @ip)
-                on conflict (uri) do update set hits = {Table}.hits + 1, last_seen = now(),
-                    referer = coalesce(excluded.referer, {Table}.referer), user_agent = coalesce(excluded.user_agent, {Table}.user_agent), ip = coalesce(excluded.ip, {Table}.ip)
-                """, h.CancellationToken, ("u", uri), ("r", e.Referer), ("ua", advanced ? e.UserAgent : null), ("ip", advanced ? e.Ip : null));
-            // Giữ tối đa "limit" dòng (xoá dòng cũ nhất) — kiểm tra định kỳ để không tốn truy vấn mỗi lần
-            if (Interlocked.Increment(ref _inserts) % 50 == 0)
-            {
-                var limit = Math.Clamp(SeoSettings.Int(cfg["limit"], 1000), 100, 100_000);
-                await Db.ExecAsync(conn, $"delete from {Table} where id in (select id from {Table} order by last_seen desc offset @l)", h.CancellationToken, ("l", limit));
-            }
+            Record(uri, e.Referer, advanced ? e.UserAgent : null, advanced ? e.Ip : null,
+                SeoSettings.Bool(cfg["sampleBots"], true) && IsBot(e.UserAgent), h.Services.GetRequiredService<IServiceScopeFactory>());
         });
 
         ctx.Endpoints.Map(r =>
         {
-            r.MapGet("/404", async (string? search, string? sort, int? page, IDbConnectionFactory db, CancellationToken ct) =>
+            r.MapGet("/404", async (string? search, string? sort, int? page, IDbConnectionFactory db, IOptionStore options, CancellationToken ct) =>
             {
+                await FlushAsync(db, options, ct);
                 var p = Math.Max(1, page ?? 1);
                 var order = sort == "hits" ? "hits desc, last_seen desc" : "last_seen desc";
                 await using var conn = await db.OpenAsync(ct);
@@ -86,6 +196,7 @@ public static class Monitor404
 
             r.MapPost("/404/clear", async (IDbConnectionFactory db, CancellationToken ct) =>
             {
+                DiscardPending();
                 await using var conn = await db.OpenAsync(ct);
                 await Db.ExecAsync(conn, $"truncate {Table}", ct);
                 return Results.NoContent();
