@@ -1001,5 +1001,10 @@
  "plugin.description": "Tối ưu tìm kiếm toàn diện: tiêu đề & meta theo mẫu, chấm điểm nội dung theo từ khoá, schema JSON-LD, sitemap (thường, tin tức, video), chuyển hướng, theo dõi 404, breadcrumbs, SEO hình ảnh, IndexNow, Google Search Console, phân tích website và đối thủ.",
  "seoBox.slug": "Đường dẫn (slug)",
  "seoBox.slug_help": "Phần cuối của địa chỉ trang. Chỉ chữ thường không dấu, số và dấu gạch ngang; đổi slug của bài đã đăng cần chuyển hướng 301 từ địa chỉ cũ.",
- "seoBox.slug_placeholder": "vi-du-tieu-de-bai-viet"
+ "seoBox.slug_placeholder": "vi-du-tieu-de-bai-viet",
+ "ui.section": "Mục",
+ "titles.group_site": "Chung",
+ "titles.group_content_types": "Loại nội dung",
+ "titles.group_taxonomies": "Phân loại",
+ "titles.group_other": "Khác"
 }

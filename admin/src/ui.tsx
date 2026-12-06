@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Badge, Button, Checkbox, Field, Input, MediaPicker, Select, Spinner, Tabs, Textarea, api, notify, useApi } from "@ecomcx/ecomweb-admin-sdk";
+import { Badge, Button, Checkbox, Field, Input, MediaPicker, Select, Spinner, Textarea, api, notify, useApi } from "@ecomcx/ecomweb-admin-sdk";
 import type { ImageRef, Robots } from "../../frontend/lib/settings";
 import { VARIABLES } from "../../frontend/lib/vars";
 import { t } from "./i18n";
@@ -182,21 +182,48 @@ export function useSeoSettings() {
   return { settings: draft, loading: loading && !draft, dirty, saving, patch, save, reset: () => setDraft(baseline) };
 }
 
-/** Khung trang cài đặt: thẻ + thanh lưu dính dưới đáy khi có thay đổi. */
+/** Một mục của khung cài đặt. `group` gom các mục liền nhau dưới một tiêu đề nhỏ ở cột trái. */
+export type ShellTab = { value: string; label: string; group?: string };
+
+/**
+ * Khung trang cài đặt giống trang Cài đặt của core: danh sách mục ở cột trái, nội dung bên phải.
+ * Màn hình hẹp: cột trái thành ô chọn. Thanh lưu dính dưới đáy khi có thay đổi.
+ */
 export function SettingsShell({ tabs, tab, onTab, dirty, saving, onSave, onReset, children }: {
-  tabs: Array<{ value: string; label: string }>; tab: string; onTab(v: string): void; dirty: boolean; saving: boolean; onSave(): void; onReset(): void; children: ReactNode;
+  tabs: ShellTab[]; tab: string; onTab(v: string): void; dirty: boolean; saving: boolean; onSave(): void; onReset(): void; children: ReactNode;
 }) {
+  const current = tabs.some((x) => x.value === tab) ? tab : tabs[0]?.value ?? "";
+  const savebar = dirty && (
+    <div className="ecx-savebar">
+      <span>{t("ui.you_have_unsaved_changes")}</span>
+      <Button variant="secondary" disabled={saving} onClick={onReset}>{t("ui.discard_changes")}</Button>
+      <Button variant="primary" loading={saving} onClick={onSave}>{t("common.save_changes")}</Button>
+    </div>
+  );
+  if (tabs.length < 2) return <div className="ecx-shell"><div className="ecx-shell-body">{children}</div>{savebar}</div>;
+  const label = tabs.find((x) => x.value === current)?.label ?? "";
   return (
-    <div className="ecx-shell">
-      {tabs.length > 1 && <div className="ecx-shell-tabs"><Tabs value={tab} onChange={onTab} items={tabs} /></div>}
-      <div className="ecx-shell-body">{children}</div>
-      {dirty && (
-        <div className="ecx-savebar">
-          <span>{t("ui.you_have_unsaved_changes")}</span>
-          <Button variant="secondary" disabled={saving} onClick={onReset}>{t("ui.discard_changes")}</Button>
-          <Button variant="primary" loading={saving} onClick={onSave}>{t("common.save_changes")}</Button>
-        </div>
-      )}
+    <div className="ecx-shell ecx-shell--side">
+      <div className="ecx-shell-pick">
+        <Select aria-label={t("ui.section")} value={current} onChange={(e) => onTab(e.target.value)}
+          options={tabs.map((x) => ({ value: x.value, label: x.group ? `${x.group} › ${x.label}` : x.label }))} />
+      </div>
+      <nav className="ecx-shell-nav" aria-label={t("ui.section")}>
+        {tabs.map((x, i) => (
+          <div key={x.value} className="ecx-shell-navitem">
+            {x.group && x.group !== tabs[i - 1]?.group && <div className="ecx-shell-group">{x.group}</div>}
+            <button type="button" aria-current={x.value === current ? "page" : undefined} onClick={() => onTab(x.value)}
+              className={`nav-row nav-row-inline ecx-shell-link${x.value === current ? " is-active" : ""}`}>
+              <span>{x.label}</span>
+            </button>
+          </div>
+        ))}
+      </nav>
+      <div className="ecx-shell-main">
+        <h2 className="ecx-shell-title">{label}</h2>
+        <div className="ecx-shell-body">{children}</div>
+        {savebar}
+      </div>
     </div>
   );
 }

@@ -60,7 +60,24 @@
 .ecx-hint > svg { margin-top: 2px; flex-shrink: 0; }
 
 /* Khung trang cài đặt */
-.ecx-shell-tabs { margin-bottom: 12px; overflow-x: auto; }
+/* Khung cài đặt: cột mục bên trái như trang Cài đặt của core */
+.ecx-shell--side { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: 32px; align-items: start; }
+.ecx-shell-nav { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 2px; }
+.ecx-shell-group { padding: 12px 12px 4px; font-size: 11.5px; color: var(--app-faint, var(--app-muted)); }
+.ecx-shell-navitem:first-child .ecx-shell-group { padding-top: 0; }
+.ecx-shell-link { position: relative; display: block; width: 100%; overflow: hidden; border: 0; background: none; text-align: left; cursor: pointer; border-radius: 6px; padding: 8px 12px; font-size: 13px; color: var(--app-muted); }
+.ecx-shell-link > span { position: relative; z-index: 1; }
+.ecx-shell-link:hover { color: var(--app-fg); }
+.ecx-shell-link.is-active { color: var(--app-accent); font-weight: 600; }
+.ecx-shell-link:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 1px; }
+.ecx-shell-title { margin: 0 0 14px; font-size: 20px; font-weight: 600; color: var(--app-fg); }
+.ecx-shell-pick { display: none; }
+@media (max-width: 860px) {
+  .ecx-shell--side { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .ecx-shell-nav { display: none; }
+  .ecx-shell-pick { display: block; }
+  .ecx-shell-title { display: none; }
+}
 .ecx-savebar { position: sticky; bottom: 12px; z-index: 30; margin-top: 16px; display: flex; align-items: center; gap: 8px; justify-content: flex-end; padding: 10px 14px; border-radius: 10px; background: var(--app-panel); border: 1px solid var(--app-border); box-shadow: 0 8px 28px rgba(0,0,0,.12); }
 .ecx-savebar span { margin-right: auto; font-size: 13px; color: var(--app-muted); }
 

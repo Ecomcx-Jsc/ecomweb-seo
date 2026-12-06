@@ -6,9 +6,16 @@ import { Hint, ImageField, LinesInput, Loading, RobotsField, Row, SEO_AI, Settin
 import { t } from "../i18n";
 
 export function useHashTab(fallback: string): [string, (item: string) => void] {
-  const initial = new URLSearchParams(location.hash.split("?")[1] ?? "").get("tab") ?? fallback;
+  // Admin dùng đường dẫn thật (/ecx-seo/titles?tab=…); đọc cả kiểu cũ trong hash cho link đã lưu
+  const initial = new URLSearchParams(location.search).get("tab") ?? new URLSearchParams(location.hash.split("?")[1] ?? "").get("tab") ?? fallback;
   const [tab, setTab] = useState(initial);
-  return [tab, (item) => { setTab(item); history.replaceState(null, "", `${location.hash.split("?")[0]}?tab=${item}`); }];
+  return [tab, (item) => {
+    setTab(item);
+    const url = new URL(location.href);
+    url.searchParams.set("tab", item);
+    url.hash = "";
+    history.replaceState(history.state, "", url);
+  }];
 }
 
 const SEPARATORS = ["-", "–", "—", "|", "·", "•", "»", "/", "~", ":"];
@@ -72,11 +79,12 @@ export function TitlesPage() {
   const { data: boot } = useApi<{ site: { title: string; tagline: string } }>("/admin/bootstrap");
   const ai = useAi();
   const [aiBusy, setAiBusy] = useState(false);
+  const site = t("titles.group_site"), types = t("titles.group_content_types"), taxes = t("titles.group_taxonomies"), other = t("titles.group_other");
   const tabs = [
-    { value: "global", label: t("common.general") }, { value: "home", label: t("titles.home") },
-    ...postTypes.map((p) => ({ value: `pt:${p.name}`, label: p.label })),
-    ...taxonomies.map((item) => ({ value: `tax:${item.name}`, label: item.label })),
-    { value: "author", label: t("titles.author") }, { value: "misc", label: t("titles.archives_more") }, { value: "social", label: t("titles.social") },
+    { value: "global", label: t("common.general"), group: site }, { value: "home", label: t("titles.home"), group: site },
+    ...postTypes.map((p) => ({ value: `pt:${p.name}`, label: p.label, group: types })),
+    ...taxonomies.map((item) => ({ value: `tax:${item.name}`, label: item.label, group: taxes })),
+    { value: "author", label: t("titles.author"), group: other }, { value: "misc", label: t("titles.archives_more"), group: other }, { value: "social", label: t("titles.social"), group: other },
   ];
   return (
     <>
