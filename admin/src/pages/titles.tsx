@@ -1,27 +1,18 @@
 import { useState } from "react";
-import { AiIcon, Button, Card, Checkbox, Input, PageHeader, Select, notify, useAi, useApi } from "@ecomcx/ecomweb-admin-sdk";
+import { AiIcon, Button, Card, Checkbox, Input, PageHeader, Select, notify, useAi } from "@ecomcx/ecomweb-admin-sdk";
 import { postTypeSettings, taxonomySettings, type SeoSettings, type TypeSettings } from "../../../frontend/lib/settings";
 import { replaceVars, type VarContext } from "../../../frontend/lib/vars";
-import { Hint, ImageField, LinesInput, Loading, RobotsField, Row, SEO_AI, SettingsShell, TemplateInput, useContentTypes, useSeoSettings } from "../ui";
+import { Hint, ImageField, LinesInput, Loading, Pending, RobotsField, Row, SEO_AI, SettingsShell, TemplateInput, useContentTypes, useSeoSettings } from "../ui";
 import { t } from "../i18n";
+import { useSeoQuery } from "../requests";
 
-export function useHashTab(fallback: string): [string, (item: string) => void] {
-  // Admin dùng đường dẫn thật (/ecx-seo/titles?tab=…); đọc cả kiểu cũ trong hash cho link đã lưu
-  const initial = new URLSearchParams(location.search).get("tab") ?? new URLSearchParams(location.hash.split("?")[1] ?? "").get("tab") ?? fallback;
-  const [tab, setTab] = useState(initial);
-  return [tab, (item) => {
-    setTab(item);
-    const url = new URL(location.href);
-    url.searchParams.set("tab", item);
-    url.hash = "";
-    history.replaceState(history.state, "", url);
-  }];
-}
+import { useHashTab } from "../tabs";
+export { useHashTab };
 
 const SEPARATORS = ["-", "–", "—", "|", "·", "•", "»", "/", "~", ":"];
 
 function Preview({ s, title, description, sample }: { s: SeoSettings; title: string; description?: string; sample: Partial<VarContext> }) {
-  const { data: boot } = useApi<{ site: { title: string; tagline: string; url: string } }>("/admin/bootstrap");
+  const { data: boot } = useSeoQuery<{ site: { title: string; tagline: string; url: string } }>("/admin/bootstrap");
   const ctx: VarContext = {
     site: { title: boot?.site.title ?? "", tagline: boot?.site.tagline }, sep: s.general.separator || "-",
     post: { title: t("titles.sample_post_title"), excerpt: t("titles.a_sample_post_excerpt_to"), publishedAt: new Date().toISOString(), categories: [t("titles.category")], author: { name: t("titles.author") } },
@@ -76,7 +67,7 @@ export function TitlesPage() {
   const { postTypes, taxonomies } = useContentTypes();
   const [tab, setTab] = useHashTab("global");
   const s = st.settings;
-  const { data: boot } = useApi<{ site: { title: string; tagline: string } }>("/admin/bootstrap");
+  const { data: boot } = useSeoQuery<{ site: { title: string; tagline: string } }>("/admin/bootstrap");
   const ai = useAi();
   const [aiBusy, setAiBusy] = useState(false);
   const site = t("titles.group_site"), types = t("titles.group_content_types"), taxes = t("titles.group_taxonomies"), other = t("titles.group_other");
@@ -89,7 +80,7 @@ export function TitlesPage() {
   return (
     <>
       <PageHeader title={t("titles.titles_meta")} description={t("titles.title_description_and_robots_templates")} />
-      {!s ? <Loading /> : (
+      {!s ? <Pending q={st.query} /> : (
         <SettingsShell tabs={tabs} tab={tab} onTab={setTab} dirty={st.dirty} saving={st.saving} onSave={st.save} onReset={st.reset}>
           <Card>
             {tab === "global" && (<>

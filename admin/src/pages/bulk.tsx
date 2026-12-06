@@ -1,9 +1,10 @@
 import { useRef, useState } from "react";
-import { AiIcon, Button, Card, Checkbox, EmptyState, Input, PageHeader, Select, Textarea, api, notify, useAi, useApi } from "@ecomcx/ecomweb-admin-sdk";
+import { AiIcon, Button, Card, Checkbox, EmptyState, Input, PageHeader, Select, Textarea, api, notify, useAi } from "@ecomcx/ecomweb-admin-sdk";
 import { META_KEY } from "../../../frontend/lib/settings";
 import { extract } from "../../../frontend/lib/text";
-import { Counter, Loading, SEO_AI, ScoreBadge, useContentTypes } from "../ui";
+import { Counter, Loading, Pending, SEO_AI, ScoreBadge, useContentTypes } from "../ui";
 import { t } from "../i18n";
+import { useSeoQuery } from "../requests";
 import { aiChangeBase, bulkUpdate, remainingBulkEdit, seoOf, type Edit, type PostVersion } from "../bulk-draft";
 import { isConflict } from "../settings-draft";
 
@@ -24,7 +25,8 @@ export function BulkPage() {
   const [edits, setEdits] = useState<Record<number, Draft>>({});
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
-  const { data, reload } = useApi<ListResponse>(`/admin/posts?type=${type}&status=${status}&search=${encodeURIComponent(q)}&page=${page}&pageSize=25&meta=${META_KEY}&orderBy=date&order=desc`);
+  const list = useSeoQuery<ListResponse>(`/admin/posts?type=${type}&status=${status}&search=${encodeURIComponent(q)}&page=${page}&pageSize=25&meta=${META_KEY}&orderBy=date&order=desc`);
+  const { data, reload } = list;
   const dirty = Object.keys(edits).length;
 
   const value = (r: Row): Edit => {
@@ -173,7 +175,7 @@ export function BulkPage() {
           <div style={{ width: 220, maxWidth: "100%" }}><Input value={search} placeholder={t("bulk.search_posts")} onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") guard(() => { setQ(search); setPage(1); }); }} /></div>
         </div>
-        {!data ? <Loading /> : rows.length === 0 ? <EmptyState title={t("bulk.no_matching_posts")} /> : (
+        {!data ? <Pending q={list} /> : rows.length === 0 ? <EmptyState title={t("bulk.no_matching_posts")} /> : (
           <div style={{ overflowX: "auto" }}>
             <table className="ecx-table">
               <thead><tr>

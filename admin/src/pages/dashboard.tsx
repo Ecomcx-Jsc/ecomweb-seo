@@ -1,6 +1,7 @@
-import { AiIcon, Badge, Button, Card, PageHeader, Switch, can, navigate, useAi, useApi } from "@ecomcx/ecomweb-admin-sdk";
-import { API, Loading, ScoreBadge, useSeoSettings } from "../ui";
+import { AiIcon, Badge, Button, Card, PageHeader, Switch, can, navigate, useAi } from "@ecomcx/ecomweb-admin-sdk";
+import { API, Loading, Pending, ScoreBadge, useSeoSettings } from "../ui";
 import { t } from "../i18n";
+import { useSeoQuery } from "../requests";
 
 interface Stats {
   posts: { total: number; good: number; ok: number; bad: number; unscored: number; noDescription: number; noKeyword: number };
@@ -27,7 +28,8 @@ export const MODULES: Array<{ key: string; title: string; description: string; l
 ];
 
 export function DashboardPage() {
-  const { data: stats } = useApi<Stats>(`${API}/dashboard`);
+  const statsQuery = useSeoQuery<Stats>(`${API}/dashboard`);
+  const stats = statsQuery.data;
   const st = useSeoSettings();
   const admin = can("ecx_seo_settings");
   const go = (path: string) => navigate(path);
@@ -49,7 +51,7 @@ export function DashboardPage() {
             : ai.reason && can("manage_options") && <Button variant="ghost" icon={<AiIcon />} onClick={() => go("/settings/ai")}>{t(`dashboard.ai_off_${ai.reason}`)}</Button>}
           <Button variant="secondary" onClick={() => go("/ecx-seo/analysis")}>{t("dashboard.site_audit")}</Button>
         </>} />
-      {!stats ? <Loading /> : (
+      {!stats ? <Pending q={statsQuery} /> : (
         <div className="ecx-stats" style={{ marginBottom: 16 }}>
           <div className="ecx-stat">
             <div className="ecx-stat-label">{t("dashboard.seo_score_of_published_posts")}</div>
@@ -86,7 +88,7 @@ export function DashboardPage() {
 
       <Card title={t("dashboard.modules")} description={admin ? t("dashboard.turn_on_only_what_your") : t("dashboard.only_administrators_can_turn_modules")}
         actions={st.dirty ? <Button variant="primary" loading={st.saving} onClick={st.save}>{t("common.save_changes")}</Button> : undefined}>
-        {!st.settings ? <Loading /> : (
+        {!st.settings ? <Pending q={st.query} /> : (
           <div className="ecx-grid-3">
             {MODULES.map((m) => {
               const on = st.settings!.modules?.[m.key] !== false;

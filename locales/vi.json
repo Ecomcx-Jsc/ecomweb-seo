@@ -1006,5 +1006,10 @@
  "titles.group_site": "Chung",
  "titles.group_content_types": "Loại nội dung",
  "titles.group_taxonomies": "Phân loại",
- "titles.group_other": "Khác"
+ "titles.group_other": "Khác",
+ "ui.loading": "Đang tải…",
+ "ui.load_timeout": "Máy chủ phản hồi quá lâu.",
+ "ui.load_failed": "Không tải được dữ liệu.",
+ "ui.retry": "Thử lại",
+ "ui.no_data": "Chưa có dữ liệu."
 }

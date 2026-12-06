@@ -178,3 +178,16 @@ button.ecx-chip:focus-visible { outline: 2px solid var(--app-accent); outline-of
 
 /* Thẻ thống kê bảng điều khiển: dàn đều một hàng trên màn rộng */
 .ecx-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+
+/* Đợt 3: ô nhập có nhãn gắn với ô, trạng thái tải, thanh lưu */
+.ecx-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.ecx-field-label label { font-size: 13px; font-weight: 500; }
+.ecx-field-label small { display: block; color: var(--app-muted); margin-top: 2px; line-height: 1.45; }
+.ecx-row-label label { display: block; }
+.ecx-loading { align-items: center; gap: 10px; color: var(--app-muted); font-size: 13px; }
+.ecx-core-savebar:empty { display: none; }
+@media (max-width: 640px) {
+  .ecx-savebar { flex-wrap: wrap; bottom: 8px; }
+  .ecx-savebar span { flex: 1 0 100%; margin-right: 0; }
+  .ecx-savebar > button { flex: 1 1 0; }
+}
