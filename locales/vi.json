@@ -1011,5 +1011,7 @@
  "ui.load_timeout": "Máy chủ phản hồi quá lâu.",
  "ui.load_failed": "Không tải được dữ liệu.",
  "ui.retry": "Thử lại",
- "ui.no_data": "Chưa có dữ liệu."
+ "ui.no_data": "Chưa có dữ liệu.",
+ "ui.previous_page": "Trang trước",
+ "ui.next_page": "Trang sau"
 }

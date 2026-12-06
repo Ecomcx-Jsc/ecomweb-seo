@@ -1011,5 +1011,7 @@
  "ui.load_timeout": "The server took too long to respond.",
  "ui.load_failed": "Could not load the data.",
  "ui.retry": "Try again",
- "ui.no_data": "No data yet."
+ "ui.no_data": "No data yet.",
+ "ui.previous_page": "Previous page",
+ "ui.next_page": "Next page"
 }

@@ -118,9 +118,9 @@ export function NotFoundPage() {
         )}
         {data && data.totalPages > 1 && (
           <div className="ecx-flex" style={{ marginTop: 12, justifyContent: "flex-end" }}>
-            <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>‹</Button>
+            <Button size="sm" variant="secondary" disabled={page <= 1} aria-label={t("ui.previous_page")} onClick={() => setPage(page - 1)}>‹</Button>
             <span className="ecx-muted">{t("common.page", { page, totalPages: data.totalPages })}</span>
-            <Button size="sm" variant="secondary" disabled={page >= data.totalPages} onClick={() => setPage(page + 1)}>›</Button>
+            <Button size="sm" variant="secondary" disabled={page >= data.totalPages} aria-label={t("ui.next_page")} onClick={() => setPage(page + 1)}>›</Button>
           </div>
         )}
       </Card>
