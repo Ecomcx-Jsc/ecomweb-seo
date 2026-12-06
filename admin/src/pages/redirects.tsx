@@ -133,6 +133,10 @@ export function RedirectsPage() {
   // "Add redirect" from the command palette lands here with ?new=1
   const route = useAdminRoute();
   const [editing, setEditing] = useState<Partial<Rule> | null>(() => route.query.new === "1" ? {} : null);
+  const closeEditor = () => {
+    setEditing(null);
+    if (route.query.new) route.navigate(route.path, { replace: true }); // a reload must not reopen the dialog
+  };
   const [showImport, setShowImport] = useState(false);
   const [csv, setCsv] = useState("");
   const [preview, setPreview] = useState<ImportResult | null>(null);
@@ -251,7 +255,7 @@ export function RedirectsPage() {
         )}
       </Card>
 
-      {editing && <RedirectModal rule={editing} defaultType={defaultType} codes={codes} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
+      {editing && <RedirectModal rule={editing} defaultType={defaultType} codes={codes} onClose={closeEditor} onSaved={() => { closeEditor(); reload(); }} />}
 
       <Modal open={showImport} title={t("redirects.import_redirects_from_csv")} onClose={closeImport} width={640}
         footer={<><Button variant="secondary" onClick={closeImport}>{t("common.cancel")}</Button>

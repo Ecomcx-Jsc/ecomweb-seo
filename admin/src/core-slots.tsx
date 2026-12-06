@@ -26,8 +26,8 @@ function QuickEditFields({ post, setMeta }: { post?: { meta?: Record<string, unk
   return (
     <fieldset className="ecx-quick-seo" style={{ border: 0, padding: 0, margin: "12px 0 0", display: "grid", gap: 10 }}>
       <legend style={{ fontWeight: 600, marginBottom: 6 }}>SEO</legend>
-      <Field label={t("quick.seo_title")}><Input value={value.title} maxLength={200} onChange={(e) => update({ title: e.target.value })} /></Field>
-      <Field label={t("quick.seo_description")}><Textarea rows={2} value={value.description} maxLength={500} onChange={(e) => update({ description: e.target.value })} /></Field>
+      <Field label={t("quick.seo_title")}><Input aria-label={t("quick.seo_title")} value={value.title} maxLength={200} onChange={(e) => update({ title: e.target.value })} /></Field>
+      <Field label={t("quick.seo_description")}><Textarea aria-label={t("quick.seo_description")} rows={2} value={value.description} maxLength={500} onChange={(e) => update({ description: e.target.value })} /></Field>
       <Checkbox checked={value.noindex} onChange={(v) => update({ noindex: v })} label={t("quick.noindex")} />
     </fieldset>
   );
@@ -45,7 +45,7 @@ function NoKeywordLink({ context }: { context?: { type?: string } }) {
   if (!total) return null;
   const to = `/ecx-seo/bulk?type=${encodeURIComponent(type)}&filter=noKeyword`;
   return (
-    <a className="ecx-link ecx-list-shortcut" href={to} onClick={(e) => { e.preventDefault(); navigate(to); }} title={t("quick.no_keyword_hint")}>
+    <a className="ecx-link ecx-list-shortcut" href={to} onClick={(e) => { e.preventDefault(); navigate(to); }}>
       {t("quick.no_keyword_count", { count: total })}
     </a>
   );
