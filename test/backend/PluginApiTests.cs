@@ -231,6 +231,36 @@ public class PluginApiTests
     }
 
     [PostgresFact]
+    public async Task CsvPreviewReportsDuplicatesAndExportKeepsGroupedSourcesAndCase()
+    {
+        await using var host = await PluginHost.StartAsync();
+        using var admin = host.Client("admin");
+        const string file = "source,target,type,comparison,status,ignore_case,rule\n/Old,/new,301,exact,active,false,7\n/older,/new,301,exact,active,true,7\n/x,/y\n/X,/z\n,/broken\n";
+        using var preview = await admin.PostAsJsonAsync("/redirects/import", new { csv = file, dryRun = true });
+        var dry = (await preview.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Equal(2, dry["added"]!.GetValue<int>());
+        Assert.Equal(1, dry["duplicateCount"]!.GetValue<int>());
+        Assert.Equal(5, dry["duplicates"]!.AsArray()[0]!["line"]!.GetValue<int>());
+        Assert.Equal(6, dry["errors"]!.AsArray()[0]!["line"]!.GetValue<int>());
+        var empty = (await admin.GetFromJsonAsync<JsonObject>("/redirects/export"))!;
+        Assert.Equal(0, empty["count"]!.GetValue<int>());
+
+        using var real = await admin.PostAsJsonAsync("/redirects/import", new { csv = file });
+        Assert.Equal(2, (await real.Content.ReadFromJsonAsync<JsonObject>())!["added"]!.GetValue<int>());
+        var export = (await admin.GetFromJsonAsync<JsonObject>("/redirects/export"))!;
+        Assert.Equal(2, export["count"]!.GetValue<int>());
+        var lines = export["csv"]!.GetValue<string>().Trim().Split('\n');
+        Assert.Equal(4, lines.Length);
+        Assert.StartsWith("/Old,/new,301,exact,active,false,", lines[1]);
+        Assert.Equal(lines[1].Split(',')[6], lines[2].Split(',')[6]);
+
+        using var again = await admin.PostAsJsonAsync("/redirects/import", new { csv = export["csv"]!.GetValue<string>(), dryRun = true });
+        var repeat = (await again.Content.ReadFromJsonAsync<JsonObject>())!;
+        Assert.Equal(0, repeat["added"]!.GetValue<int>());
+        Assert.Equal(3, repeat["duplicateCount"]!.GetValue<int>());
+    }
+
+    [PostgresFact]
     public async Task CsvAndLegacyImportsUseTheSameRedirectValidation()
     {
         await using var host = await PluginHost.StartAsync();

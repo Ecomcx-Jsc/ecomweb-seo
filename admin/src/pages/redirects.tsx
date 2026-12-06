@@ -104,6 +104,26 @@ function download(name: string, text: string, type = "text/csv;charset=utf-8") {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+interface ImportProblem { line: number; source: string; reason: string }
+interface ImportResult { added: number; skipped: number; duplicates: ImportProblem[]; errors: ImportProblem[]; duplicateCount: number; errorCount: number }
+
+function ImportPreview({ result }: { result: ImportResult }) {
+  const rows = [...result.duplicates.map((p) => ({ ...p, kind: "duplicate" })), ...result.errors.map((p) => ({ ...p, kind: "error" }))].sort((a, b) => a.line - b.line);
+  return (
+    <div className="ecx-import-preview" role="status" style={{ marginTop: 12 }}>
+      <p style={{ margin: "0 0 8px" }}><strong>{t("redirects.preview_will_add", { count: result.added })}</strong>
+        {result.duplicateCount > 0 && <> · {t("redirects.preview_duplicates", { count: result.duplicateCount })}</>}
+        {result.errorCount > 0 && <> · {t("redirects.preview_errors", { count: result.errorCount })}</>}</p>
+      {rows.length > 0 && (
+        <div style={{ maxHeight: 220, overflow: "auto" }}>
+          <table className="ecx-table"><thead><tr><th>{t("redirects.preview_line")}</th><th>{t("redirects.preview_source")}</th><th>{t("redirects.preview_reason")}</th></tr></thead>
+            <tbody>{rows.map((p, i) => <tr key={i}><td>{p.line}</td><td className="ecx-mono">{p.source || "—"}</td><td>{p.kind === "error" ? <Badge tone="red">{p.reason}</Badge> : p.reason}</td></tr>)}</tbody></table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function RedirectsPage() {
   const [status, setStatus] = useState("");
   const [search, setSearch] = useState("");
@@ -113,6 +133,8 @@ export function RedirectsPage() {
   const [editing, setEditing] = useState<Partial<Rule> | null>(null);
   const [showImport, setShowImport] = useState(false);
   const [csv, setCsv] = useState("");
+  const [preview, setPreview] = useState<ImportResult | null>(null);
+  const [importing, setImporting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const list = useSeoQuery<ListResult>(`${API}/redirects?status=${status}&search=${encodeURIComponent(q)}&page=${page}`);
   const { data, reload } = list;
@@ -136,12 +158,18 @@ export function RedirectsPage() {
     const r = await api.get<{ csv: string; count: number }>(`${API}/redirects/export`);
     download(`redirects-${new Date().toISOString().slice(0, 10)}.csv`, r.csv);
   }
+  const editCsv = (text: string) => { setCsv(text); setPreview(null); };
+  const closeImport = () => { setShowImport(false); setPreview(null); };
+  // Step 1 checks the file without saving (same code path, rolled back); step 2 imports what the preview showed
   async function importCsv() {
+    setImporting(true);
     try {
-      const r = await api.post<{ added: number; skipped: number }>(`${API}/redirects/import`, { csv });
+      const r = await api.post<ImportResult>(`${API}/redirects/import`, { csv, dryRun: !preview });
+      if (!preview) { setPreview(r); return; }
       notify.success(t("redirects.imported_redirects_skipped_rows", { added: r.added, skipped: r.skipped }));
-      setShowImport(false); setCsv(""); reload();
+      closeImport(); setCsv(""); reload();
     } catch (e) { notify.error(errorText(e)); }
+    finally { setImporting(false); }
   }
   const counts = data?.counts ?? {};
   const total = (counts.active ?? 0) + (counts.inactive ?? 0);
@@ -223,12 +251,15 @@ export function RedirectsPage() {
 
       {editing && <RedirectModal rule={editing} defaultType={defaultType} codes={codes} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />}
 
-      <Modal open={showImport} title={t("redirects.import_redirects_from_csv")} onClose={() => setShowImport(false)} width={640}
-        footer={<><Button variant="secondary" onClick={() => setShowImport(false)}>{t("common.cancel")}</Button><Button variant="primary" disabled={!csv.trim()} onClick={importCsv}>{t("redirects.import")}</Button></>}>
+      <Modal open={showImport} title={t("redirects.import_redirects_from_csv")} onClose={closeImport} width={640}
+        footer={<><Button variant="secondary" onClick={closeImport}>{t("common.cancel")}</Button>
+          <Button variant="primary" disabled={!csv.trim() || importing || (!!preview && preview.added === 0)} onClick={importCsv}>
+            {preview ? t("redirects.import_count", { count: preview.added }) : t("redirects.check_file")}</Button></>}>
         <p className="ecx-muted" style={{ marginTop: 0 }}>{t("redirects.each_line_source_target_type")}</p>
-        <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) setCsv(await f.text()); e.target.value = ""; }} />
+        <input ref={fileRef} type="file" accept=".csv,text/csv" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) editCsv(await f.text()); e.target.value = ""; }} />
         <Button variant="secondary" size="sm" onClick={() => fileRef.current?.click()}>{t("redirects.choose_csv_file")}</Button>
-        <Textarea rows={10} className="ecx-mono" style={{ marginTop: 8, width: "100%" }} value={csv} placeholder={"/bai-cu,/bai-moi,301,exact\n/khuyen-mai-2024,,410"} onChange={(e) => setCsv(e.target.value)} />
+        <Textarea rows={10} className="ecx-mono" style={{ marginTop: 8, width: "100%" }} value={csv} placeholder={"/bai-cu,/bai-moi,301,exact\n/khuyen-mai-2024,,410"} onChange={(e) => editCsv(e.target.value)} />
+        {preview && <ImportPreview result={preview} />}
       </Modal>
     </>
   );

@@ -305,7 +305,7 @@
  "redirects.deactivate": "Deactivate",
  "redirects.delete_selected_redirects": "Delete {count} selected redirects?",
  "redirects.delete_this_redirect": "Delete this redirect?",
- "redirects.each_line_source_target_type": "Each line: source,target,type,match,status. Only the first two columns are required; type defaults to 301 and match to exact.",
+ "redirects.each_line_source_target_type": "Each line: source,target,type,comparison,status,ignore_case,rule. Only the first two columns are required; type defaults to 301 and comparison to exact. Consecutive rows with the same \"rule\" value become one rule with several sources.",
  "redirects.edit_redirect": "Edit redirect",
  "redirects.ends_with": "Ends with",
  "redirects.enter_a_redirect_target": "Enter a redirect target",
@@ -1019,5 +1019,17 @@
  "settings.keep_404_for": "Keep for (days)",
  "settings.keep_404_for_help": "URLs not seen again within this many days are removed. 0 keeps them forever.",
  "settings.sample_bots": "Sample bot traffic",
- "settings.sample_bots_help": "Repeat hits from bots (Googlebot, scanners…) are counted 1 in 10 to cut database writes"
+ "settings.sample_bots_help": "Repeat hits from bots (Googlebot, scanners…) are counted 1 in 10 to cut database writes",
+ "redirects.check_file": "Check file",
+ "redirects.import_count": "Import {count} redirects",
+ "redirects.preview_will_add": "{count} redirects will be added",
+ "redirects.preview_duplicates": "{count} duplicate sources will be skipped",
+ "redirects.preview_errors": "{count} rows with errors",
+ "redirects.preview_line": "Line",
+ "redirects.preview_source": "Source",
+ "redirects.preview_reason": "Reason",
+ "redirects.import_unreadable_row": "Row could not be read (needs at least a source and a target)",
+ "redirects.import_duplicate_existing": "Duplicates existing redirect #{id}",
+ "redirects.import_duplicate_in_file": "Duplicates an earlier row in the file",
+ "redirects.import_invalid_rule": "Invalid rule (bad target or a redirect loop)"
 }
