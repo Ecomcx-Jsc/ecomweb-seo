@@ -216,7 +216,7 @@ tr:hover td{background:#f9fbfc}a{color:#1a597b;text-decoration:none;word-break:b
 </xsl:when>
 <xsl:otherwise>
 <header><h1>Sitemap</h1><p>Tổng cộng <strong><xsl:value-of select="count(s:urlset/s:url)"/></strong> URL</p></header>
-<main><input type="search" placeholder="Lọc URL…" oninput="var v=this.value.toLowerCase();document.querySelectorAll('tbody tr').forEach(function(r){r.style.display=r.textContent.toLowerCase().indexOf(v)<0?'none':''})"/>
+<main><input type="search" placeholder="Lọc URL…" oninput="var v=this.value.toLowerCase();document.querySelectorAll('tbody tr').forEach(function(r){r.style.display=r.textContent.toLowerCase().indexOf(v)&lt;0?'none':''})"/>
 <table><thead><tr><th>#</th><th>URL</th><th class="n">Ảnh</th><th class="n">Ngôn ngữ</th><th>Ưu tiên</th><th>Cập nhật</th></tr></thead><tbody>
 <xsl:for-each select="s:urlset/s:url"><tr>
 <td class="t"><xsl:value-of select="position()"/></td>
