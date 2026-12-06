@@ -1,7 +1,7 @@
 // Ngữ cảnh SEO của một trang: mẫu tiêu đề/mô tả đã thay biến, robots, canonical, breadcrumbs, chuyên mục chính.
 import { formatDate, getTerms, type ResolveResult, type Site, type Term } from "@ecomcx/ecomweb-theme-sdk";
 import type { PostSeo, Robots, SeoSettings } from "./settings";
-import { postTypeSettings, taxonomySettings } from "./settings";
+import { postNoindex, postTypeSettings, taxonomySettings } from "./settings";
 import { extract } from "./text";
 import { capitalize, replaceVars, type VarContext } from "./vars";
 import { words } from "./words";
@@ -99,7 +99,7 @@ export async function pageSeo(site: Site, data: ResolveResult): Promise<PageSeo 
   // ------------------------------------------------------------ robots
   const g = s.general;
   const r: Robots = { ...(g?.robots ?? {}), ...(typeRobots ?? {}), ...(isSingular ? ps.robots ?? {} : data.term ? termSeo.robots ?? {} : {}) };
-  let noindex = !!r.noindex || typeNoindex;
+  let noindex = isSingular && post ? postNoindex(s, post as any) : !!r.noindex || typeNoindex;
   if (data.kind === "search" && g?.noindexSearch !== false) noindex = true;
   if (data.kind === "404") noindex = true;
   if ((data.page ?? 1) > 1 && g?.noindexPaginated) noindex = true;

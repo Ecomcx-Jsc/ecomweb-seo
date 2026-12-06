@@ -96,6 +96,30 @@ export function taxonomySettings(s: SeoSettings | undefined, taxonomy: string): 
 
 export const on = (s: SeoSettings | undefined, module: string, fallback = true) => s?.modules?.[module] ?? fallback;
 
+const flag = (v: unknown) => (typeof v === "boolean" ? v : undefined);
+
+/**
+ * One noindex rule for meta robots, every sitemap and IndexNow (the backend mirrors it in SeoSettings.PostNoindex):
+ * the post's own robots → its type's robots → the site-wide robots, plus "noindex this type" and password-protected posts.
+ */
+export function postNoindex(s: SeoSettings | undefined, post: { type: string; extra?: unknown; passwordProtected?: boolean }): boolean {
+  const ps = ((post.extra as any)?.ecxSeo ?? {}) as PostSeo;
+  const cfg = postTypeSettings(s, post.type);
+  const robots = flag(ps.robots?.noindex) ?? flag(cfg.robots?.noindex) ?? flag(s?.general?.robots?.noindex) ?? false;
+  return robots || !!cfg.noindex || (!!post.passwordProtected && s?.general?.noindexPasswordProtected !== false);
+}
+
+/** Whether a public post belongs in a sitemap: indexable, its type enabled, not excluded, canonical pointing at itself. */
+export function inSitemap(s: SeoSettings | undefined, post: { id: number; type: string; link: string; extra?: unknown; passwordProtected?: boolean }): boolean {
+  if (postNoindex(s, post)) return false;
+  if (s?.sitemap?.postTypes?.[post.type] === false || (s?.sitemap?.excludePosts ?? []).map(Number).includes(post.id)) return false;
+  const canonical = (((post.extra as any)?.ecxSeo ?? {}) as PostSeo).canonical?.trim();
+  if (!canonical) return true;
+  let path = canonical;
+  try { path = new URL(canonical).pathname; } catch { /* relative canonical */ }
+  return path.replace(/\/$/, "").toLowerCase() === post.link.replace(/^https?:\/\/[^/]+/, "").replace(/\/$/, "").toLowerCase();
+}
+
 
 export function analyticsTags(settings: SeoSettings | undefined) {
   if (!on(settings, "analytics", false)) return null;

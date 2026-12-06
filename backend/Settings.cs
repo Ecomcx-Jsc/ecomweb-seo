@@ -219,5 +219,18 @@ public static class SeoSettings
     public static bool TypeNoindex(JsonObject s, string type, bool isTaxonomy) =>
         Bool(s["titles"]?[isTaxonomy ? "taxonomies" : "postTypes"]?[type]?["noindex"]);
 
+    /// <summary>
+    /// The noindex rule shared with the site's meta robots (frontend/lib/settings.ts postNoindex), sitemap.xml and IndexNow:
+    /// the post's own robots, else its type's robots, else the site-wide robots; plus "noindex this type" and password-protected posts.
+    /// </summary>
+    public static bool PostNoindex(JsonObject s, string type, JsonNode? postSeo, bool passwordProtected = false)
+    {
+        var typeSettings = s["titles"]?["postTypes"]?[type];
+        var robots = Flag(postSeo?["robots"]?["noindex"]) ?? Flag(typeSettings?["robots"]?["noindex"]) ?? Flag(s["general"]?["robots"]?["noindex"]) ?? false;
+        return robots || Bool(typeSettings?["noindex"]) || (passwordProtected && Bool(s["general"]?["noindexPasswordProtected"], true));
+    }
+
+    private static bool? Flag(JsonNode? node) => node is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;
+
     public static JsonSerializerOptions Json { get; } = new(JsonSerializerDefaults.Web);
 }

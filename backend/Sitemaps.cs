@@ -25,7 +25,7 @@ public static partial class Sitemaps
             var includeImages = SeoSettings.Bool(s["sitemap"]?["includeImages"], true);
 
             entries = entries.Where(e => e.PostId is { } pid
-                ? SeoSettings.SitemapIncludes(s, e.Type, false) && !SeoSettings.TypeNoindex(s, e.Type, false) && !excludePosts.Contains(pid)
+                ? SeoSettings.SitemapIncludes(s, e.Type, false) && !excludePosts.Contains(pid)
                 : e.TermId is not { } tid || (SeoSettings.SitemapIncludes(s, e.Type, true) && !SeoSettings.TypeNoindex(s, e.Type, true) && !excludeTerms.Contains(tid))).ToList();
 
             var db = h.Services.GetRequiredService<IDbConnectionFactory>();
@@ -43,7 +43,8 @@ public static partial class Sitemaps
             foreach (var e in entries)
             {
                 var seo = e.PostId is { } pid && postMap.TryGetValue(pid, out var p) ? p.Seo : e.TermId is { } tid && termMap.TryGetValue(tid, out var t) ? t.Seo : null;
-                if (Excluded(seo, e.Loc)) continue;
+                if (e.PostId is not null ? SeoSettings.PostNoindex(s, e.Type, seo) : SeoSettings.Bool(seo?["robots"]?["noindex"])) continue;
+                if (CanonicalElsewhere(seo, e.Loc)) continue;
                 if (includeImages && e.PostId is { } id && postMap.TryGetValue(id, out var post) && post.Content is not null)
                     foreach (var img in ImagesIn(post.Content)) if (!e.Images.Contains(img) && e.Images.Count < 1000) e.Images.Add(img);
                 if (!includeImages) e.Images.Clear();
@@ -53,11 +54,10 @@ public static partial class Sitemaps
         }, priority: 20);
     }
 
-    /// <summary>Trang noindex hoặc canonical trỏ sang URL khác → không đưa vào sitemap.</summary>
-    private static bool Excluded(JsonNode? seo, string loc)
+    /// <summary>Canonical trỏ sang URL khác → không đưa vào sitemap.</summary>
+    private static bool CanonicalElsewhere(JsonNode? seo, string loc)
     {
         if (seo is not JsonObject o) return false;
-        if (SeoSettings.Bool(o["robots"]?["noindex"])) return true;
         var canonical = SeoSettings.Str(o["canonical"]).Trim();
         if (canonical.Length == 0) return false;
         var path = Uri.TryCreate(canonical, UriKind.Absolute, out var u) ? u.AbsolutePath : canonical;

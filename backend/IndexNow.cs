@@ -99,7 +99,7 @@ public static class IndexNow
         var s = await SeoSettings.LoadAsync(services.GetRequiredService<IOptionStore>(), CancellationToken.None);
         if (!SeoSettings.Bool(s["modules"]?["indexNow"], true) || !SeoSettings.Bool(s["indexNow"]?["autoSubmit"], true)) return;
         if (!SeoSettings.Strings(s["indexNow"]?["postTypes"]).Contains(post.Type)) return;
-        if (SeoSettings.Bool(post.Meta[SeoMeta.MetaKey]?["robots"]?["noindex"])) return;
+        if (SeoSettings.PostNoindex(s, post.Type, post.Meta[SeoMeta.MetaKey], post.PasswordProtected)) return;
         await services.GetRequiredService<IJobQueue>().EnqueueAsync(JobType, new IndexNowJob(post.Link),
             new JobOptions { DedupKey = $"{JobType}:{post.Link}", Delay = TimeSpan.FromSeconds(10) });
     }
