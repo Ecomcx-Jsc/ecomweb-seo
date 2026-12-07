@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AiIcon, Badge, Button, Card, Checkbox, Input, PageHeader, Select, Table, Textarea, api, notify, useAi } from "@ecomcx/ecomweb-admin-sdk";
+import { AiIcon, Badge, Button, Card, Checkbox, Input, PageHeader, Select, Table, Textarea, api, notify, useAi, Row as FlexRow, Stack } from "@ecomcx/ecomweb-admin-sdk";
 import { Hint, Icon, LinesInput, Loading, Pending, Row, SettingsShell, API, useContentTypes, useSeoSettings } from "../ui";
 import { redirectOptions } from "./redirects";
 import { useHashTab } from "./titles";
@@ -28,7 +28,7 @@ function IndexNowPanel() {
   if (!data) return <Pending q={indexNow} />;
   return (<>
     <Row label={t("settings.api_key")} help={t("settings.search_engines_read_the_key")}>
-      <div className="ecx-flex"><code className="ecx-mono">{data.key}</code><Button size="sm" variant="ghost" onClick={regenerate}>{t("settings.generate_new_key")}</Button></div>
+      <FlexRow><code className="ecx-mono">{data.key}</code><Button size="sm" variant="ghost" onClick={regenerate}>{t("settings.generate_new_key")}</Button></FlexRow>
       <a className="ecx-link ecx-muted" href={data.keyLocation} target="_blank" rel="noreferrer">{data.keyLocation} {Icon.external(12)}</a>
     </Row>
     <Row label={t("settings.submit_urls_manually")} help={t("settings.one_url_per_line_or")}>
@@ -62,10 +62,10 @@ export function SettingsPage() {
     { value: "analytics", label: t("settings.analysis") }, { value: "robots", label: "robots.txt" }, { value: "llms", label: "llms.txt" }, { value: "indexnow", label: "IndexNow" },
   ];
   const types = (list: string[] | undefined, key: Array<string>) => (
-    <div className="ecx-flex">{postTypes.map((p) => (
+    <FlexRow>{postTypes.map((p) => (
       <Checkbox key={p.name} checked={(list ?? []).includes(p.name)} label={p.label}
         onChange={(v) => st.patch(key, v ? [...(list ?? []), p.name] : (list ?? []).filter((x) => x !== p.name))} />
-    ))}</div>
+    ))}</FlexRow>
   );
   return (
     <>
@@ -75,10 +75,10 @@ export function SettingsPage() {
           <Card>
             {tab === "links" && (<>
               <Row label={t("settings.external_links")}>
-                <div className="ecx-grid" style={{ gap: 8 }}>
+                <Stack gap={2}>
                   <Checkbox checked={s.general.externalNewTab} onChange={(v) => st.patch(["general", "externalNewTab"], v)} label={t("settings.open_external_links_in_a")} />
                   <Checkbox checked={s.general.nofollowExternal} onChange={(v) => st.patch(["general", "nofollowExternal"], v)} label={t("settings.add_nofollow_to_all_external")} />
-                </div>
+                </Stack>
               </Row>
               {s.general.nofollowExternal && <Row label={t("settings.except_these_domains")} help={t("settings.one_domain_per_line_that")}><LinesInput value={s.general.nofollowExcludeDomains} onChange={(v) => st.patch(["general", "nofollowExcludeDomains"], v)} placeholder="doitac.vn" /></Row>}
               <Row label={t("settings.always_nofollow_these_domains")} help={t("settings.applies_even_when_nofollow_for")}><LinesInput value={s.general.nofollowDomains} onChange={(v) => st.patch(["general", "nofollowDomains"], v)} placeholder="quangcao.example" /></Row>
@@ -94,10 +94,10 @@ export function SettingsPage() {
               <Row label={t("settings.search_page")} help={t("settings.s_search_term")}><Input value={s.breadcrumbs.searchFormat} placeholder={t("settings.search_results_for_s")} onChange={(e) => st.patch(["breadcrumbs", "searchFormat"], e.target.value)} /></Row>
               <Row label={t("settings.404_page")}><Input value={s.breadcrumbs.notFoundLabel} placeholder={t("settings.page_not_found")} onChange={(e) => st.patch(["breadcrumbs", "notFoundLabel"], e.target.value)} /></Row>
               <Row label={t("settings.options")}>
-                <div className="ecx-grid" style={{ gap: 8 }}>
+                <Stack gap={2}>
                   <Checkbox checked={s.breadcrumbs.showAncestors} onChange={(v) => st.patch(["breadcrumbs", "showAncestors"], v)} label={t("settings.show_parent_categories")} />
                   <Checkbox checked={s.breadcrumbs.showPostTitle} onChange={(v) => st.patch(["breadcrumbs", "showPostTitle"], v)} label={t("settings.show_the_post_title_at")} />
-                </div>
+                </Stack>
               </Row>
             </>)}
 

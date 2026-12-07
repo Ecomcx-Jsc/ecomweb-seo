@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AiIcon, Button, Card, EmptyState, Input, PageHeader, Select, Tabs, api, notify, useAi } from "@ecomcx/ecomweb-admin-sdk";
+import { AiIcon, Button, Card, EmptyState, Input, PageHeader, Select, Tabs, api, notify, useAi, Row as FlexRow } from "@ecomcx/ecomweb-admin-sdk";
 import { API, Hint, Icon, Loading, Pending, ScoreBadge, StatusIcon, publicTypesParam, useContentTypes } from "../ui";
 import { useHashTab } from "./titles";
 import { t } from "../i18n";
@@ -93,11 +93,11 @@ function SiteAudit() {
         <EmptyState title={t("analysis.not_analyzed_yet")} description={t("analysis.checks_settings_content_homepage_robots")} />
       ) : (
         <>
-          <div className="ecx-flex" style={{ marginBottom: 14, gap: 14 }}>
+          <FlexRow gap={3} className="ecx-mb-14">
             <ScoreBadge score={data.score} size="lg" />
             <div className="ecx-muted">{t("analysis.last_run", { value: new Date(data.at).toLocaleString() })}</div>
             {data.scope && <div className="ecx-muted">{t(data.scope.checked < data.scope.total ? "analysis.scope_sampled" : "analysis.scope_all", { checked: data.scope.checked, total: data.scope.total, types: data.scope.types.join(", ") })}</div>}
-          </div>
+          </FlexRow>
           <Results items={data.items} />
         </>
       )}
@@ -117,19 +117,19 @@ function CompetitorAudit() {
   }
   return (
     <Card title={t("analysis.analyze_any_page")}>
-      <div className="ecx-flex" style={{ marginBottom: 14 }}>
+      <FlexRow className="ecx-mb-14">
         <Input style={{ flex: 1, minWidth: 240 }} value={url} placeholder="https://doithu.vn/bai-viet" onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && run()} />
         <Button variant="primary" loading={busy} onClick={run}>{t("analysis.analysis")}</Button>
-      </div>
+      </FlexRow>
       {result && (
         <>
-          <div className="ecx-flex" style={{ marginBottom: 14, gap: 14 }}>
+          <FlexRow gap={3} className="ecx-mb-14">
             <ScoreBadge score={result.score} size="lg" />
             <div>
               <a className="ecx-link" href={result.url} target="_blank" rel="noreferrer">{result.url} {Icon.external(12)}</a>
               <div className="ecx-muted">{t("analysis.loaded_in_ms_kb", { timeMs: result.timeMs, value: Math.round(result.size / 1024) })}</div>
             </div>
-          </div>
+          </FlexRow>
           <Results items={result.items} />
         </>
       )}
@@ -230,10 +230,10 @@ function KeywordTracker({ days }: { days: number }) {
   }
   return (
     <Card title={t("analysis.keyword_tracker")}>
-      <div className="ecx-flex" style={{ marginBottom: 12 }}>
+      <FlexRow className="ecx-mb-12">
         <Input style={{ flex: 1, minWidth: 220 }} value={q} placeholder={t("analysis.enter_a_keyword_e_g")} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === "Enter" && run()} />
         <Button variant="secondary" loading={busy} onClick={run}>{t("analysis.show_rankings")}</Button>
-      </div>
+      </FlexRow>
       {result && (result.daily.length === 0 ? <p className="ecx-muted">{t("analysis.no_data_for_this_keyword")}</p> : (<>
         <div className="ecx-kpis">
           <div className="ecx-kpi"><small>{t("analysis.average_position")}</small><strong>{result.totals.position.toFixed(1)}</strong></div>
@@ -269,12 +269,12 @@ function SearchConsolePanel() {
   );
   return (
     <>
-      <div className="ecx-flex" style={{ marginBottom: 12 }}>
+      <FlexRow className="ecx-mb-12">
         <span className="ecx-muted">{status.property}</span>
         <span className="ecx-spacer" />
         <div style={{ width: 160, flexShrink: 0, maxWidth: "100%" }}><Select value={String(days)} onChange={(e) => setDays(Number(e.target.value))}
           options={[7, 28, 90, 180, 365].map((d) => ({ value: String(d), label: t("analysis.last_days", { d }) }))} /></div>
-      </div>
+      </FlexRow>
       {summaryQuery.error ? <Hint tone="warn">{(summaryQuery.error as Error).message}</Hint> : null}
       <Card title={t("analysis.search_performance")}>
         {!summary ? <Pending q={summaryQuery} /> : (<>

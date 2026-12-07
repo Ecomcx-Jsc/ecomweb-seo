@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { AiIcon, Button, Card, Checkbox, EmptyState, Input, PageHeader, Select, Textarea, api, notify, useAdminRoute, useAi } from "@ecomcx/ecomweb-admin-sdk";
+import { AiIcon, Button, Card, Checkbox, EmptyState, Input, PageHeader, Select, Textarea, api, notify, useAdminRoute, useAi, Row as FlexRow } from "@ecomcx/ecomweb-admin-sdk";
 import { META_KEY } from "../../../frontend/lib/settings";
 import { extract } from "../../../frontend/lib/text";
 import { API, Counter, Loading, Pending, SEO_AI, ScoreBadge, useContentTypes } from "../ui";
@@ -153,14 +153,14 @@ export function BulkPage() {
           <ul style={{ margin: "0 0 12px", paddingLeft: 18 }}>
             {review.items.map((x, i) => <li key={i}><strong>{x.title}</strong>{x.keywords && <> — <em>{x.keywords}</em></>}{x.description && <>: {x.description}</>}</li>)}
           </ul>
-          <div className="ecx-flex">
+          <FlexRow>
             <Button variant="primary" loading={applying} onClick={() => void decide(true)}>{t("bulk.ai_apply")}</Button>
             <Button variant="secondary" disabled={applying} onClick={() => void decide(false)}>{t("bulk.ai_reject")}</Button>
-          </div>
+          </FlexRow>
         </Card>
       )}
       <Card>
-        <div className="ecx-flex" style={{ marginBottom: 12, flexWrap: "wrap" }}>
+        <FlexRow className="ecx-mb-12">
           <div style={{ width: 160, maxWidth: "100%" }}><Select value={type} onChange={(e) => { const v = e.target.value; guard(() => { setType(v); setPage(1); }); }}
             options={postTypes.map((p) => ({ value: p.name, label: p.label }))} /></div>
           <div style={{ width: 150, maxWidth: "100%" }}><Select value={status} onChange={(e) => { const v = e.target.value; guard(() => { setStatus(v); setPage(1); }); }}
@@ -171,7 +171,7 @@ export function BulkPage() {
           {ai.enabled && <Button icon={<AiIcon />} variant="secondary" loading={aiRow === "all"} onClick={() => void aiMissing()}>{t("bulk.ai_fill_missing")}</Button>}
           <div style={{ width: 220, maxWidth: "100%" }}><Input value={search} placeholder={t("bulk.search_posts")} onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") guard(() => { setQ(search); setPage(1); }); }} /></div>
-        </div>
+        </FlexRow>
         {!data ? <Pending q={list} /> : rows.length === 0 ? <EmptyState title={t("bulk.no_matching_posts")} /> : (
           <div style={{ overflowX: "auto" }}>
             <table className="ecx-table">
@@ -219,11 +219,11 @@ export function BulkPage() {
           </div>
         )}
         {data && data.result.totalPages > 1 && (
-          <div className="ecx-flex" style={{ marginTop: 12, justifyContent: "flex-end" }}>
+          <FlexRow justify="end" className="ecx-mt-12">
             <Button size="sm" variant="secondary" disabled={page <= 1} aria-label={t("ui.previous_page")} onClick={() => guard(() => setPage(page - 1))}>‹</Button>
             <span className="ecx-muted">{t("common.page", { page, totalPages: data.result.totalPages })}</span>
             <Button size="sm" variant="secondary" disabled={page >= data.result.totalPages} aria-label={t("ui.next_page")} onClick={() => guard(() => setPage(page + 1))}>›</Button>
-          </div>
+          </FlexRow>
         )}
       </Card>
     </>

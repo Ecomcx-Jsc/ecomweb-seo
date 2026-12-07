@@ -1,4 +1,4 @@
-import { AiIcon, Badge, Button, Card, PageHeader, Switch, can, navigate, useAi } from "@ecomcx/ecomweb-admin-sdk";
+import { AiIcon, Badge, Button, Card, PageHeader, Switch, can, navigate, useAi, Grid, Stat } from "@ecomcx/ecomweb-admin-sdk";
 import { API, Loading, Pending, ScoreBadge, publicTypesParam, useContentTypes, useSeoSettings } from "../ui";
 import { t } from "../i18n";
 import { useSeoQuery } from "../requests";
@@ -54,44 +54,30 @@ export function DashboardPage() {
           <Button variant="secondary" onClick={() => go("/ecx-seo/analysis")}>{t("dashboard.site_audit")}</Button>
         </>} />
       {!stats ? <Pending q={statsQuery} /> : (
-        <div className="ecx-stats" style={{ marginBottom: 16 }}>
-          <div className="ecx-stat">
-            <div className="ecx-stat-label">{t("dashboard.seo_score_of_published_posts")}</div>
-            <div className="ecx-stat-value">{p!.total}</div>
+        <Grid min={220} gap={3} className="ecx-mb-16">
+          <Stat label={t("dashboard.seo_score_of_published_posts")} value={p!.total} hint={<>
             <div className="ecx-bars" title={t("dashboard.good_fair_poor_not_scored")}>
               <span style={{ width: pct(p!.good), background: "var(--app-success)" }} />
               <span style={{ width: pct(p!.ok), background: "var(--app-warning)" }} />
               <span style={{ width: pct(p!.bad), background: "var(--app-danger)" }} />
             </div>
-            <div className="ecx-muted" style={{ marginTop: 6 }}>{t("dashboard.good_fair_poor_not_scored_2", { good: p!.good, ok: p!.ok, bad: p!.bad, unscored: p!.unscored })}</div>
-          </div>
-          <div className="ecx-stat">
-            <div className="ecx-stat-label">{t("dashboard.missing_description_keyword")}</div>
-            <div className="ecx-stat-value">{p!.noDescription} / {p!.noKeyword}</div>
-            <button type="button" className="ecx-link" style={{ border: 0, background: "none", padding: 0, marginTop: 6, cursor: "pointer" }} onClick={() => go("/ecx-seo/bulk")}>{t("dashboard.bulk_edit")} →</button>
-          </div>
-          <div className="ecx-stat">
-            <div className="ecx-stat-label">{t("dashboard.404_errors_7_days")}</div>
-            <div className="ecx-stat-value">{stats.notFound.lastWeek}</div>
-            <div className="ecx-muted" style={{ marginTop: 6 }}>{t("dashboard.urls_hits", { count: stats.notFound.count, hits: stats.notFound.hits })}</div>
-          </div>
-          <div className="ecx-stat">
-            <div className="ecx-stat-label">{t("dashboard.active_redirects")}</div>
-            <div className="ecx-stat-value">{stats.redirects.count}</div>
-            <div className="ecx-muted" style={{ marginTop: 6 }}>{t("dashboard.redirects_served", { hits: stats.redirects.hits })}</div>
-          </div>
-          <div className="ecx-stat">
-            <div className="ecx-stat-label">{t("dashboard.site_audit_result")}</div>
-            <div className="ecx-stat-value">{stats.audit ? <ScoreBadge score={stats.audit.score} size="lg" /> : "–"}</div>
-            <div className="ecx-muted" style={{ marginTop: 6 }}>{stats.audit ? t("dashboard.last_run", { value: new Date(stats.audit.at).toLocaleString() }) : t("dashboard.not_analyzed_yet")}</div>
-          </div>
-        </div>
+            <div>{t("dashboard.good_fair_poor_not_scored_2", { good: p!.good, ok: p!.ok, bad: p!.bad, unscored: p!.unscored })}</div>
+          </>} />
+          <Stat label={t("dashboard.missing_description_keyword")} value={`${p!.noDescription} / ${p!.noKeyword}`}
+            hint={<Button variant="link" size="sm" onClick={() => go("/ecx-seo/bulk")}>{t("dashboard.bulk_edit")} →</Button>} />
+          <Stat label={t("dashboard.404_errors_7_days")} value={stats.notFound.lastWeek}
+            hint={t("dashboard.urls_hits", { count: stats.notFound.count, hits: stats.notFound.hits })} />
+          <Stat label={t("dashboard.active_redirects")} value={stats.redirects.count}
+            hint={t("dashboard.redirects_served", { hits: stats.redirects.hits })} />
+          <Stat label={t("dashboard.site_audit_result")} value={stats.audit ? <ScoreBadge score={stats.audit.score} size="lg" /> : "–"}
+            hint={stats.audit ? t("dashboard.last_run", { value: new Date(stats.audit.at).toLocaleString() }) : t("dashboard.not_analyzed_yet")} />
+        </Grid>
       )}
 
       <Card title={t("dashboard.modules")} description={admin ? t("dashboard.turn_on_only_what_your") : t("dashboard.only_administrators_can_turn_modules")}
         actions={st.dirty ? <Button variant="primary" loading={st.saving} onClick={st.save}>{t("common.save_changes")}</Button> : undefined}>
         {!st.settings ? <Pending q={st.query} /> : (
-          <div className="ecx-grid-3">
+          <Grid min={230} gap={3}>
             {MODULES.map((m) => {
               const on = st.settings!.modules?.[m.key] !== false;
               return (
@@ -102,7 +88,7 @@ export function DashboardPage() {
                 </div>
               );
             })}
-          </div>
+          </Grid>
         )}
       </Card>
     </>

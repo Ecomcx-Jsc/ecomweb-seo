@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AiIcon, Button, Field, Input, navigate, notify, registerDashboardWidget, registerEditorSidebar, registerMetaBox, registerPage, registerPostListColumn, registerTermMetaBox, type MetaBoxProps, type TermMetaBoxProps, useAi, useApi } from "@ecomcx/ecomweb-admin-sdk";
+import { AiIcon, Button, Field, Input, navigate, notify, registerDashboardWidget, registerEditorSidebar, registerMetaBox, registerPage, registerPostListColumn, registerTermMetaBox, type MetaBoxProps, type TermMetaBoxProps, useAi, useApi, Row as FlexRow, Stack, Badge } from "@ecomcx/ecomweb-admin-sdk";
 import { META_KEY, type PostSeo } from "../../frontend/lib/settings";
 import { registerCoreSlots } from "./core-slots";
 import { AnalysisPage } from "./pages/analysis";
@@ -58,7 +58,7 @@ registerPostListColumn({
       <div className="ecx-col">
         <ScoreBadge score={seo.score} size="sm" />
         <span className="ecx-muted ecx-trunc" style={{ maxWidth: 110 }} title={kw ?? ""}>{kw ?? t("app.no_keyword_yet")}</span>
-        {seo.robots?.noindex && <span className="ecx-pill fail">noindex</span>}
+        {seo.robots?.noindex && <Badge tone="red" size="sm">noindex</Badge>}
       </div>
     );
   },
@@ -78,7 +78,7 @@ function TermSeoBox({ meta, setMeta, term }: TermMetaBoxProps) {
     } catch (e) { notify.error((e as Error).message); } finally { setBusy(null); }
   }
   return (
-    <div className="ecx-grid">
+    <Stack gap={3}>
       <Field label={t("common.seo_title")} help={<Counter value={seo.title ?? ""} min={30} max={60} />}>
         <TemplateInput value={seo.title ?? ""} placeholder={`${term.name || t("app.category_name")} …`} onChange={(v) => update({ title: v || undefined })} />
         {ai.enabled && term.name && <Button icon={<AiIcon />} size="sm" variant="ghost" loading={busy === "title"} onClick={() => void aiFill("title")}>{t("app.ai_term_title")}</Button>}
@@ -91,7 +91,7 @@ function TermSeoBox({ meta, setMeta, term }: TermMetaBoxProps) {
       <Field label={t("app.canonical_url")}><Input value={seo.canonical ?? ""} placeholder="https://" onChange={(e) => update({ canonical: e.target.value || undefined })} /></Field>
       <Field label={t("app.share_image")}><ImageField value={seo.og?.image} onChange={(v) => update({ og: { ...seo.og, image: v } })} /></Field>
       <Field label={t("common.robots")}><RobotsField allowDefault value={seo.robots} onChange={(v) => update({ robots: v })} /></Field>
-    </div>
+    </Stack>
   );
 }
 registerTermMetaBox({ id: "ecx-seo", title: "SEO", component: TermSeoBox });
@@ -104,12 +104,12 @@ function SeoWidget() {
   if (!data) return null;
   const p = data.posts;
   return (
-    <div className="ecx-grid" style={{ gap: 8 }}>
-      <div className="ecx-flex"><span className="ecx-muted" style={{ flex: 1 }}>{t("app.site_audit_score")}</span><ScoreBadge score={data.audit?.score ?? null} size="sm" /></div>
-      <div className="ecx-flex"><span className="ecx-muted" style={{ flex: 1 }}>{t("app.good_poor_posts")}</span><strong>{p.good} / {p.bad}</strong></div>
-      <div className="ecx-flex"><span className="ecx-muted" style={{ flex: 1 }}>{t("app.404_errors_7_days")}</span><strong>{data.notFound.lastWeek}</strong></div>
+    <Stack gap={2}>
+      <FlexRow><span className="ecx-muted" style={{ flex: 1 }}>{t("app.site_audit_score")}</span><ScoreBadge score={data.audit?.score ?? null} size="sm" /></FlexRow>
+      <FlexRow><span className="ecx-muted" style={{ flex: 1 }}>{t("app.good_poor_posts")}</span><strong>{p.good} / {p.bad}</strong></FlexRow>
+      <FlexRow><span className="ecx-muted" style={{ flex: 1 }}>{t("app.404_errors_7_days")}</span><strong>{data.notFound.lastWeek}</strong></FlexRow>
       <a className="ecx-link" href="/ecx-seo" onClick={(e) => { e.preventDefault(); navigate("/ecx-seo"); }}>{t("app.open_seo")} →</a>
-    </div>
+    </Stack>
   );
 }
 registerDashboardWidget({ id: "ecx-seo", title: "SEO", component: SeoWidget });

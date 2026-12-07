@@ -1,4 +1,4 @@
-import { Card, Checkbox, Input, PageHeader } from "@ecomcx/ecomweb-admin-sdk";
+import { Card, Checkbox, Input, PageHeader, Row as FlexRow, Stack } from "@ecomcx/ecomweb-admin-sdk";
 import { Hint, Icon, IdsInput, Loading, Pending, Row, SettingsShell, useContentTypes, useSeoSettings } from "../ui";
 import { useHashTab } from "./titles";
 import { t } from "../i18n";
@@ -17,10 +17,10 @@ export function SitemapPage() {
     { value: "news", label: t("sitemap.news") }, { value: "video", label: t("sitemap.video") },
   ];
   const typeList = (list: string[] | undefined, key: string[]) => (
-    <div className="ecx-flex">{postTypes.map((p) => (
+    <FlexRow>{postTypes.map((p) => (
       <Checkbox key={p.name} checked={(list ?? []).includes(p.name)} label={p.label}
         onChange={(v) => st.patch(key, v ? [...(list ?? []), p.name] : (list ?? []).filter((x) => x !== p.name))} />
-    ))}</div>
+    ))}</FlexRow>
   );
   return (
     <>
@@ -31,7 +31,7 @@ export function SitemapPage() {
           <Card>
             {tab === "general" && (<>
               <Row label={t("sitemap.sitemap_address")} help={t("sitemap.submit_this_address_in_google")}>
-                <div className="ecx-grid" style={{ gap: 4 }}>{link("/sitemap_index.xml")}</div>
+                <Stack gap={1}>{link("/sitemap_index.xml")}</Stack>
               </Row>
               <Row label={t("sitemap.per_page")} help={t("sitemap.per_page_help")}>
                 <Input type="number" min={50} max={5000} style={{ width: 140 }} value={s.sitemap.perPage ?? 200} onChange={(e) => st.patch(["sitemap", "perPage"], Number(e.target.value))} />

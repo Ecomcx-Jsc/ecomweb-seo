@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Field, Input, Modal, Select, Textarea } from "@ecomcx/ecomweb-admin-sdk";
+import { Button, Field, Input, Modal, Select, Textarea, Row as FlexRow, Stack } from "@ecomcx/ecomweb-admin-sdk";
 import { SCHEMA_TYPES, schemaDef, type SchemaField } from "../../frontend/lib/schema-types";
 import { Icon, ImageField } from "./ui";
 import { t } from "./i18n";
@@ -14,10 +14,10 @@ function DurationInput({ value, onChange }: { value?: string; onChange(v: string
   const h = m?.[1] ?? "", min = m?.[2] ?? "";
   const set = (hh: string, mm: string) => onChange(hh || mm ? `PT${hh ? `${Number(hh)}H` : ""}${mm ? `${Number(mm)}M` : ""}` : "");
   return (
-    <div className="ecx-flex">
+    <FlexRow>
       <Input type="number" min={0} style={{ width: 90 }} value={h} onChange={(e) => set(e.target.value, min)} /> <span className="ecx-muted">{t("schemaEditor.hours")}</span>
       <Input type="number" min={0} max={59} style={{ width: 90 }} value={min} onChange={(e) => set(h, e.target.value)} /> <span className="ecx-muted">{t("schemaEditor.minutes")}</span>
-    </div>
+    </FlexRow>
   );
 }
 
@@ -34,15 +34,15 @@ function FieldInput({ f, value, onChange }: { f: SchemaField; value: any; onChan
     case "strings": {
       const list: string[] = Array.isArray(value) && value.length ? value : [""];
       return (
-        <div className="ecx-grid">
+        <Stack gap={3}>
           {list.map((item, i) => (
-            <div key={i} className="ecx-flex">
+            <FlexRow key={i}>
               <Input style={{ flex: 1 }} value={item} onChange={(e) => onChange(list.map((x, j) => (j === i ? e.target.value : x)))} />
               <Button size="sm" variant="ghost" onClick={() => onChange(list.filter((_, j) => j !== i))} aria-label={t("common.delete")}>{Icon.trash(14)}</Button>
-            </div>
+            </FlexRow>
           ))}
           <div><Button size="sm" variant="secondary" onClick={() => onChange([...list, ""])}>{Icon.plus(14)} {t("schemaEditor.add_row")}</Button></div>
-        </div>
+        </Stack>
       );
     }
     case "list": {
@@ -51,10 +51,10 @@ function FieldInput({ f, value, onChange }: { f: SchemaField; value: any; onChan
         <div>
           {items.map((item, i) => (
             <div key={i} className="ecx-list-item">
-              <div className="ecx-flex"><strong style={{ fontSize: 12.5 }}>#{i + 1}</strong><span className="ecx-spacer" />
+              <FlexRow><strong style={{ fontSize: 12.5 }}>#{i + 1}</strong><span className="ecx-spacer" />
                 <Button size="sm" variant="ghost" disabled={i === 0} onClick={() => { const n = [...items]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; onChange(n); }}>↑</Button>
                 <Button size="sm" variant="ghost" onClick={() => onChange(items.filter((_, j) => j !== i))} aria-label={t("common.delete")}>{Icon.trash(14)}</Button>
-              </div>
+              </FlexRow>
               {(f.fields ?? []).map((sub) => (
                 <Field key={sub.key} label={t(sub.label) + (sub.required ? " *" : "")}>
                   <FieldInput f={sub} value={item?.[sub.key]} onChange={(v) => onChange(items.map((x, j) => (j === i ? { ...x, [sub.key]: v } : x)))} />
@@ -79,14 +79,14 @@ export function SchemaForm({ entry, onChange }: { entry: SchemaEntry; onChange(e
   const def = schemaDef(entry.type);
   if (!def) return null;
   return (
-    <div className="ecx-grid">
+    <Stack gap={3}>
       <p className="ecx-muted" style={{ margin: 0 }}>{t(def.description)}. {t("schemaEditor.you_can_use_variables_such")}</p>
       {def.fields.map((f) => (
         <Field key={f.key} label={t(f.label) + (f.required ? " *" : "")} help={f.help ? t(f.help) : undefined}>
           <FieldInput f={f} value={entry.data[f.key]} onChange={(v) => onChange({ ...entry, data: { ...entry.data, [f.key]: v } })} />
         </Field>
       ))}
-    </div>
+    </Stack>
   );
 }
 

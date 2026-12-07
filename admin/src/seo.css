@@ -1,10 +1,6 @@
 /* Ecomcx SEO — giao diện admin. Dùng biến màu của trang quản trị để hợp chế độ sáng/tối. */
 /* minmax(0,1fr) + min-width:0: nội dung dài (URL, nhãn) không làm cột giãn → hết tràn ngang sidebar */
-.ecx-grid { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
-.ecx-grid > * { min-width: 0; }
 .ecx-box { min-width: 0; max-width: 100%; }
-.ecx-grid-2 { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
-.ecx-grid-3 { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 .ecx-muted { color: var(--app-muted); font-size: 12.5px; }
 .ecx-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
 .ecx-loading { display: flex; justify-content: center; padding: 48px 0; }
@@ -55,9 +51,6 @@
 .ecx-row-label small { display: block; font-weight: 400; color: var(--app-muted); margin-top: 3px; line-height: 1.45; }
 @media (max-width: 720px) { .ecx-row { grid-template-columns: 1fr; gap: 6px; } }
 
-.ecx-hint { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; font-size: 12.5px; line-height: 1.5; background: var(--app-subtle); color: var(--app-muted); }
-.ecx-hint-warn { background: color-mix(in srgb, var(--app-warning) 12%, transparent); color: var(--app-fg); }
-.ecx-hint > svg { margin-top: 2px; flex-shrink: 0; }
 
 /* Khung trang cài đặt */
 /* Khung cài đặt: cột mục bên trái như trang Cài đặt của core */
@@ -86,9 +79,6 @@
 .ecx-module h4 { margin: 0; font-size: 13.5px; display: flex; align-items: center; gap: 8px; }
 .ecx-module p { margin: 0; font-size: 12.5px; color: var(--app-muted); line-height: 1.45; flex: 1; }
 .ecx-module.off { opacity: .65; }
-.ecx-stat { padding: 14px; border: 1px solid var(--app-border); border-radius: 10px; background: var(--app-panel); }
-.ecx-stat-label { font-size: 12px; color: var(--app-muted); }
-.ecx-stat-value { font-size: 22px; font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .ecx-bars { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: var(--app-subtle); gap: 2px; margin-top: 10px; }
 .ecx-bars > span { height: 100%; }
 
@@ -115,15 +105,6 @@
 .ecx-chip button:hover { color: var(--app-danger); }
 .ecx-checks { display: grid; gap: 2px; }
 .ecx-check { display: flex; gap: 8px; align-items: flex-start; padding: 5px 2px; font-size: 13px; line-height: 1.45; }
-.ecx-group { border: 1px solid var(--app-border); border-radius: 8px; overflow: hidden; }
-.ecx-group + .ecx-group { margin-top: 8px; }
-.ecx-group > button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 9px 12px; border: 0; background: var(--app-subtle); color: var(--app-fg); font-size: 13px; font-weight: 600; cursor: pointer; }
-.ecx-group > button .ecx-spacer { flex: 1; }
-.ecx-group > div { padding: 6px 12px 8px; }
-.ecx-pill { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 1px 8px; }
-.ecx-pill.fail { background: color-mix(in srgb, var(--app-danger) 15%, transparent); color: var(--app-danger); }
-.ecx-pill.warning { background: color-mix(in srgb, var(--app-warning) 20%, transparent); color: var(--app-warning); }
-.ecx-pill.pass { background: color-mix(in srgb, var(--app-success) 16%, transparent); color: var(--app-success); }
 
 /* Xem trước mạng xã hội */
 .ecx-social { border: 1px solid var(--app-border); border-radius: 10px; overflow: hidden; max-width: 520px; background: var(--app-panel); }
@@ -177,7 +158,6 @@ button.ecx-chip:focus-visible { outline: 2px solid var(--app-accent); outline-of
 .ecx-kpi strong { font-size: 20px; font-variant-numeric: tabular-nums; }
 
 /* Thẻ thống kê bảng điều khiển: dàn đều một hàng trên màn rộng */
-.ecx-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
 
 /* Đợt 3: ô nhập có nhãn gắn với ô, trạng thái tải, thanh lưu */
 .ecx-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
@@ -191,3 +171,6 @@ button.ecx-chip:focus-visible { outline: 2px solid var(--app-accent); outline-of
   .ecx-savebar span { flex: 1 0 100%; margin-right: 0; }
   .ecx-savebar > button { flex: 1 1 0; }
 }
+/* khoảng cách ngoài cho khối layout của SDK */
+.ecx-mb-10 { margin-bottom: 10px; } .ecx-mb-12 { margin-bottom: 12px; } .ecx-mb-16 { margin-bottom: 16px; }
+.ecx-mt-2 { margin-top: 2px; } .ecx-mt-12 { margin-top: 12px; }

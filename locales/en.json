@@ -1035,7 +1035,7 @@
  "quick.seo_title": "SEO title",
  "quick.seo_description": "SEO description",
  "quick.noindex": "Hide from search engines (noindex)",
- "quick.no_keyword_count": "{count} without a focus keyword",
+ "quick.no_keyword_count": "{count} published without a focus keyword",
  "quick.no_keyword_hint": "Open SEO bulk edit with published items that have no focus keyword",
  "commands.audit": "Run a site-wide SEO audit",
  "commands.no_description": "Posts without an SEO description",

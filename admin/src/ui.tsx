@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type FocusEvent, type KeyboardEvent } from "react";
-import { Badge, Button, Checkbox, EmptyState, Input, MediaPicker, Select, Spinner, StickyActionBar, Textarea, api, notify, useUnsavedGuard, type CmsAdmin } from "@ecomcx/ecomweb-admin-sdk";
+import { Alert, Badge, Button, Checkbox, EmptyState, Input, MediaPicker, Select, Spinner, StickyActionBar, Textarea, api, notify, useUnsavedGuard, type CmsAdmin, Stack } from "@ecomcx/ecomweb-admin-sdk";
 import type { ImageRef, Robots } from "../../frontend/lib/settings";
 import { VARIABLES } from "../../frontend/lib/vars";
 import { t } from "./i18n";
@@ -213,7 +213,7 @@ export function Field(props: FieldProps) { return <LabeledControl {...props} />;
 export function Row(props: FieldProps) { return <LabeledControl {...props} horizontal />; }
 
 export function Hint({ tone = "info", children }: { tone?: "info" | "warn"; children: ReactNode }) {
-  return <div className={`ecx-hint ecx-hint-${tone}`}>{tone === "warn" ? Icon.warn(15) : Icon.info(15)}<div>{children}</div></div>;
+  return <Alert tone={tone === "warn" ? "warning" : "info"}>{children}</Alert>;
 }
 
 // ------------------------------------------------------------------ cài đặt: tải, sửa nháp, lưu
@@ -344,10 +344,10 @@ export const Loading = () => <div className="ecx-loading" role="status"><Spinner
 
 export function LoadError({ error, retry }: { error: unknown; retry(): void }) {
   const message = error instanceof RequestTimeout ? t("ui.load_timeout") : error instanceof Error ? error.message : undefined;
-  return <div className="ecx-grid">
+  return <Stack gap={3}>
     <div role="alert"><Hint tone="warn"><strong>{t("ui.load_failed")}</strong>{message && <div>{message}</div>}</Hint></div>
     <div><Button variant="secondary" onClick={retry}>{t("ui.retry")}</Button></div>
-  </div>;
+  </Stack>;
 }
 
 /** Chờ dữ liệu: đang tải, hoặc lỗi kèm nút Thử lại (không quay vòng mãi). */

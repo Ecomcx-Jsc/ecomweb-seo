@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AiIcon, Button, Card, Input, Modal, PageHeader, Select, Textarea, notify, useAi } from "@ecomcx/ecomweb-admin-sdk";
+import { AiIcon, Button, Card, Input, Modal, PageHeader, Select, Textarea, notify, useAi, Row as FlexRow, Stack, Grid } from "@ecomcx/ecomweb-admin-sdk";
 import { BUSINESS_TYPES, schemaDef } from "../../../frontend/lib/schema-types";
 import type { SchemaTemplate } from "../../../frontend/lib/settings";
 import { SchemaCatalog, SchemaForm, newId } from "../schema-editor";
@@ -19,12 +19,12 @@ function TemplateEditor({ value, onChange, onClose }: { value: SchemaTemplate; o
   return (
     <Modal open width={760} title={t("schema.schema_template", { text: t(schemaDef(schemaTemplate.type)?.label ?? schemaTemplate.type) })} onClose={onClose}
       footer={<><Button variant="secondary" onClick={onClose}>{t("common.cancel")}</Button><Button variant="primary" disabled={!schemaTemplate.name.trim()} onClick={() => onChange(schemaTemplate)}>{t("schema.save_template")}</Button></>}>
-      <div className="ecx-grid">
+      <Stack gap={3}>
         <Row label={t("schema.template_name")}><Input value={schemaTemplate.name} onChange={(e) => setT({ ...schemaTemplate, name: e.target.value })} /></Row>
         <Row label={t("schema.apply_to")} help={t("schema.the_template_is_added_to")}>
-          <div className="ecx-grid" style={{ gap: 8 }}>
+          <Stack gap={2}>
             {conds.map((c, i) => (
-              <div key={i} className="ecx-flex" style={{ flexWrap: "nowrap" }}>
+              <FlexRow key={i} wrap={false}>
                 <div style={{ width: 170, flexShrink: 0, maxWidth: "100%" }}><Select value={c.kind} onChange={(e) => setCond(i, { kind: e.target.value as any, value: undefined })}
                   options={[{ value: "all", label: t("schema.all_posts") }, { value: "postType", label: t("common.content_types") }, { value: "term", label: t("schema.category") }]} /></div>
                 {c.kind === "postType" && <div style={{ flex: 1, minWidth: 0 }}><Select value={String(c.value ?? "")} onChange={(e) => setCond(i, { ...c, value: e.target.value })}
@@ -32,13 +32,13 @@ function TemplateEditor({ value, onChange, onClose }: { value: SchemaTemplate; o
                 {c.kind === "term" && <div style={{ flex: 1, minWidth: 0 }}><Select value={String(c.value ?? "")} onChange={(e) => setCond(i, { ...c, value: Number(e.target.value) })}
                   options={[{ value: "", label: "—" }, ...(cats?.items ?? []).map((x) => ({ value: String(x.id), label: x.name }))]} /></div>}
                 <Button size="sm" variant="ghost" onClick={() => setT({ ...schemaTemplate, conditions: conds.filter((_, j) => j !== i) })} aria-label={t("common.delete")}>{Icon.trash(14)}</Button>
-              </div>
+              </FlexRow>
             ))}
             <div><Button size="sm" variant="secondary" onClick={() => setT({ ...schemaTemplate, conditions: [...conds, { kind: "postType", value: "post" }] })}>{Icon.plus(14)} {t("schema.add_condition")}</Button></div>
-          </div>
+          </Stack>
         </Row>
         <SchemaForm entry={schemaTemplate} onChange={(e) => setT({ ...schemaTemplate, data: e.data })} />
-      </div>
+      </Stack>
     </Modal>
   );
 }
@@ -93,27 +93,27 @@ export function SchemaPage() {
               {kg.type === "person" && <Hint tone="warn">{t("schema.local_seo_only_applies_when")}</Hint>}
               <Row label={t("schema.business_type")}><Select value={kg.businessType} onChange={(e) => set("businessType", e.target.value)} options={BUSINESS_TYPES().map((b) => ({ value: b.value, label: t(b.label) }))} /></Row>
               <Row label={t("schema.address")}>
-                <div className="ecx-grid" style={{ gap: 8 }}>
+                <Stack gap={2}>
                   <Input value={kg.address.street} placeholder={t("schema.street_address")} onChange={(e) => set("address.street", e.target.value)} />
-                  <div className="ecx-grid-2">
+                  <Grid min={260} gap={3}>
                     <Input value={kg.address.locality} placeholder={t("schema.district_city")} onChange={(e) => set("address.locality", e.target.value)} />
                     <Input value={kg.address.region} placeholder={t("schema.state_province")} onChange={(e) => set("address.region", e.target.value)} />
                     <Input value={kg.address.postalCode} placeholder={t("schema.postal_code")} onChange={(e) => set("address.postalCode", e.target.value)} />
                     <Input value={kg.address.country} placeholder="VN" maxLength={2} onChange={(e) => set("address.country", e.target.value.toUpperCase())} />
-                  </div>
-                </div>
+                  </Grid>
+                </Stack>
               </Row>
               <Row label={t("schema.coordinates")} help={t("schema.from_google_maps_right_click")}>
-                <div className="ecx-flex">
+                <FlexRow>
                   <Input style={{ width: 160 }} value={kg.geo.lat} placeholder={t("schema.latitude")} onChange={(e) => set("geo.lat", e.target.value.trim())} />
                   <Input style={{ width: 160 }} value={kg.geo.lng} placeholder={t("schema.longitude")} onChange={(e) => set("geo.lng", e.target.value.trim())}
                     onPaste={(e) => { const m = e.clipboardData.getData("text").match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/); if (m) { e.preventDefault(); set("geo", { lat: m[1], lng: m[2] }); } }} />
-                </div>
+                </FlexRow>
               </Row>
               <Row label={t("schema.opening_hours")}>
-                <div className="ecx-grid" style={{ gap: 8 }}>
+                <Stack gap={2}>
                   {(kg.openingHours ?? []).map((h, i) => (
-                    <div key={i} className="ecx-flex">
+                    <FlexRow key={i}>
                       {DAYS.map(([d, label]) => (
                         <button key={d} type="button" className={`ecx-chip${h.days.includes(d) ? " on" : ""}`} aria-pressed={h.days.includes(d)}
                           onClick={() => set("openingHours", kg.openingHours.map((x, j) => (j === i ? { ...x, days: x.days.includes(d) ? x.days.filter((y) => y !== d) : [...x.days, d] } : x)))}>{t(label)}</button>
@@ -122,10 +122,10 @@ export function SchemaPage() {
                       <span className="ecx-muted">–</span>
                       <Input type="time" style={{ width: 120 }} value={h.closes} onChange={(e) => set("openingHours", kg.openingHours.map((x, j) => (j === i ? { ...x, closes: e.target.value } : x)))} />
                       <Button size="sm" variant="ghost" onClick={() => set("openingHours", kg.openingHours.filter((_, j) => j !== i))} aria-label={t("common.delete")}>{Icon.trash(14)}</Button>
-                    </div>
+                    </FlexRow>
                   ))}
                   <div><Button size="sm" variant="secondary" onClick={() => set("openingHours", [...(kg.openingHours ?? []), { days: ["Mo", "Tu", "We", "Th", "Fr"], opens: "08:00", closes: "17:30" }])}>{Icon.plus(14)} {t("schema.add_hours")}</Button></div>
-                </div>
+                </Stack>
               </Row>
               <Row label={t("schema.price_range")} help={t("schema.e_g_or_100_000")}><Input style={{ width: 220 }} value={kg.priceRange} onChange={(e) => set("priceRange", e.target.value)} /></Row>
             </>)}

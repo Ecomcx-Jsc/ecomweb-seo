@@ -1035,7 +1035,7 @@
  "quick.seo_title": "Tiêu đề SEO",
  "quick.seo_description": "Mô tả SEO",
  "quick.noindex": "Ẩn khỏi máy tìm kiếm (noindex)",
- "quick.no_keyword_count": "{count} bài chưa có từ khoá",
+ "quick.no_keyword_count": "{count} mục đã đăng chưa có từ khoá",
  "quick.no_keyword_hint": "Mở Sửa SEO hàng loạt với các bài đã đăng chưa có từ khoá chính",
  "commands.audit": "Kiểm tra SEO toàn website",
  "commands.no_description": "Bài chưa có mô tả SEO",

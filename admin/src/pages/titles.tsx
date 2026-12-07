@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AiIcon, Button, Card, Checkbox, Input, PageHeader, Select, notify, useAi } from "@ecomcx/ecomweb-admin-sdk";
+import { AiIcon, Button, Card, Checkbox, Input, PageHeader, Select, notify, useAi, Row as FlexRow, Stack } from "@ecomcx/ecomweb-admin-sdk";
 import { postTypeSettings, taxonomySettings, type SeoSettings, type TypeSettings } from "../../../frontend/lib/settings";
 import { replaceVars, type VarContext } from "../../../frontend/lib/vars";
 import { Hint, ImageField, LinesInput, Loading, Pending, RobotsField, Row, SEO_AI, SettingsShell, TemplateInput, useContentTypes, useSeoSettings } from "../ui";
@@ -41,10 +41,10 @@ function TypeEditor({ s, value, onChange, defaults, isPostType, sample }: {
         <TemplateInput multiline value={value.description ?? ""} placeholder={defaults.description} onChange={(item) => onChange({ ...value, description: item || undefined })} />
       </Row>
       <Row label={t("common.robots")} help={t("titles.applies_to_every_page_of")}>
-        <div className="ecx-flex">
+        <FlexRow>
           <Checkbox checked={!!v.noindex} onChange={(x) => onChange({ ...value, noindex: x })} label={t("titles.don_t_index_this_type")} />
           <Button size="sm" variant="ghost" disabled={value.noindex == null} onClick={() => onChange({ ...value, noindex: null })}>{t("titles.reset_noindex")}</Button>
-        </div>
+        </FlexRow>
         <div style={{ marginTop: 8 }}><RobotsField value={value.robots ?? null} onChange={(r) => onChange({ ...value, robots: r })} allowDefault defaultLabel={t("titles.other_robots_follow_the_general")} /></div>
       </Row>
       {isPostType && (
@@ -85,28 +85,28 @@ export function TitlesPage() {
           <Card>
             {tab === "global" && (<>
               <Row label={t("titles.separator")} help={t("titles.the_sep_variable_in_title")}>
-                <div className="ecx-flex">{SEPARATORS.map((x) => (
+                <FlexRow>{SEPARATORS.map((x) => (
                   <button key={x} type="button" onClick={() => st.patch(["general", "separator"], x)} className="ecx-chip" style={{ cursor: "pointer", padding: "4px 12px", fontSize: 15, ...(s.general.separator === x ? { borderColor: "var(--app-accent)", color: "var(--app-accent)" } : {}) }}>{x}</button>
-                ))}<Input style={{ width: 70 }} value={s.general.separator} onChange={(e) => st.patch(["general", "separator"], e.target.value)} /></div>
+                ))}<Input style={{ width: 70 }} value={s.general.separator} onChange={(e) => st.patch(["general", "separator"], e.target.value)} /></FlexRow>
               </Row>
               <Row label={t("titles.capitalize_titles")}><Checkbox checked={s.general.capitalizeTitles} onChange={(v) => st.patch(["general", "capitalizeTitles"], v)} label={t("titles.capitalize_the_first_letter_of")} /></Row>
               <Row label={t("titles.default_robots")} help={t("titles.applies_site_wide_when_a")}><RobotsField value={s.general.robots} onChange={(v) => st.patch(["general", "robots"], v ?? {})} /></Row>
               <Row label={t("titles.advanced_snippet")} help={t("titles.max_snippet_max_image_preview")}>
-                <div className="ecx-flex">
+                <FlexRow>
                   <span className="ecx-muted">{t("titles.snippet_length")}</span><Input type="number" style={{ width: 90 }} value={s.general.advancedRobots.maxSnippet ?? -1} onChange={(e) => st.patch(["general", "advancedRobots", "maxSnippet"], Number(e.target.value))} />
                   <span className="ecx-muted">{t("titles.image_preview")}</span>
                   <Select value={s.general.advancedRobots.maxImagePreview ?? "large"} onChange={(e) => st.patch(["general", "advancedRobots", "maxImagePreview"], e.target.value)} options={[{ value: "large", label: t("titles.large") }, { value: "standard", label: t("titles.standard") }, { value: "none", label: t("titles.none") }]} />
                   <span className="ecx-muted">{t("titles.video_seconds")}</span><Input type="number" style={{ width: 90 }} value={s.general.advancedRobots.maxVideoPreview ?? -1} onChange={(e) => st.patch(["general", "advancedRobots", "maxVideoPreview"], Number(e.target.value))} />
-                </div>
+                </FlexRow>
               </Row>
               <Row label={t("titles.automatic_noindex")}>
-                <div className="ecx-grid" style={{ gap: 8 }}>
+                <Stack gap={2}>
                   <Checkbox checked={s.general.noindexEmptyTerms} onChange={(v) => st.patch(["general", "noindexEmptyTerms"], v)} label={t("titles.categories_tags_without_posts")} />
                   <Checkbox checked={s.general.noindexPaginated} onChange={(v) => st.patch(["general", "noindexPaginated"], v)} label={t("titles.paginated_pages_page_2_3")} />
                   <Checkbox checked={s.general.noindexArchiveSubpages} onChange={(v) => st.patch(["general", "noindexArchiveSubpages"], v)} label={t("titles.archive_subpages_category_author_page")} />
                   <Checkbox checked={s.general.noindexSearch} onChange={(v) => st.patch(["general", "noindexSearch"], v)} label={t("titles.search_result_pages")} />
                   <Checkbox checked={s.general.noindexPasswordProtected} onChange={(v) => st.patch(["general", "noindexPasswordProtected"], v)} label={t("titles.password_protected_posts")} />
-                </div>
+                </Stack>
               </Row>
             </>)}
 

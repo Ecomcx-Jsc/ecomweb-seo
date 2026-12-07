@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AiIcon, Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, Select, api, can, notify, useAi } from "@ecomcx/ecomweb-admin-sdk";
+import { AiIcon, Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, Select, api, can, notify, useAi, Row as FlexRow, Stack, Grid, Stat } from "@ecomcx/ecomweb-admin-sdk";
 import { API, Hint, Icon, Loading, Pending } from "../ui";
 import { redirectOptions, errorText, type StatusCodes } from "./redirects";
 import { t } from "../i18n";
@@ -66,25 +66,25 @@ export function NotFoundPage() {
         actions={items.length > 0 ? <Button variant="danger" onClick={clear}>{t("notfound.clear_all")}</Button> : undefined} />
       {settings && settings.modules?.monitor404 === false && <Hint tone="warn">{t("notfound.the_404_monitor_module_is")}</Hint>}
       {data && (
-        <div className="ecx-grid-3" style={{ marginBottom: 16 }}>
-          <div className="ecx-stat"><div className="ecx-stat-label">{t("notfound.broken_urls")}</div><div className="ecx-stat-value">{data.total.toLocaleString()}</div></div>
-          <div className="ecx-stat"><div className="ecx-stat-label">{t("notfound.total_hits")}</div><div className="ecx-stat-value">{data.hits.toLocaleString()}</div></div>
-          <div className="ecx-stat"><div className="ecx-stat-label">{t("notfound.hit_in_the_last_24")}</div><div className="ecx-stat-value">{data.today.toLocaleString()}</div></div>
-        </div>
+        <Grid min={230} gap={3} className="ecx-mb-16">
+          <Stat label={t("notfound.broken_urls")} value={data.total.toLocaleString()} />
+          <Stat label={t("notfound.total_hits")} value={data.hits.toLocaleString()} />
+          <Stat label={t("notfound.hit_in_the_last_24")} value={data.today.toLocaleString()} />
+        </Grid>
       )}
       <Card>
-        <div className="ecx-flex" style={{ marginBottom: 12, flexWrap: "wrap" }}>
+        <FlexRow className="ecx-mb-12">
           <div style={{ width: 200, flexShrink: 0, maxWidth: "100%" }}><Select value={sort} onChange={(e) => { setSort(e.target.value); setPage(1); }}
             options={[{ value: "recent", label: t("notfound.most_recent") }, { value: "hits", label: t("notfound.most_hits") }]} /></div>
           <span className="ecx-spacer" />
           <Input style={{ width: 240 }} value={search} placeholder={t("notfound.search_url_or_referrer")} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { setQ(search); setPage(1); } }} />
-        </div>
+        </FlexRow>
         {selected.length > 0 && (
-          <div className="ecx-flex" style={{ marginBottom: 10 }}>
+          <FlexRow className="ecx-mb-10">
             <span className="ecx-muted">{t("notfound.selected", { count: selected.length })}</span>
             {canRedirect && <Button size="sm" variant="secondary" onClick={() => setRedirectFor(selected)}>{t("common.redirects")}</Button>}
             <Button size="sm" variant="danger" onClick={() => remove(selected)}>{t("common.delete")}</Button>
-          </div>
+          </FlexRow>
         )}
         {!data ? <Pending q={list} /> : items.length === 0 ? (
           <EmptyState title={q ? t("notfound.nothing_found") : t("notfound.no_404_errors_logged_yet")} description={t("notfound.the_website_reports_every_visit")} />
@@ -117,23 +117,23 @@ export function NotFoundPage() {
           </div>
         )}
         {data && data.totalPages > 1 && (
-          <div className="ecx-flex" style={{ marginTop: 12, justifyContent: "flex-end" }}>
+          <FlexRow justify="end" className="ecx-mt-12">
             <Button size="sm" variant="secondary" disabled={page <= 1} aria-label={t("ui.previous_page")} onClick={() => setPage(page - 1)}>‹</Button>
             <span className="ecx-muted">{t("common.page", { page, totalPages: data.totalPages })}</span>
             <Button size="sm" variant="secondary" disabled={page >= data.totalPages} aria-label={t("ui.next_page")} onClick={() => setPage(page + 1)}>›</Button>
-          </div>
+          </FlexRow>
         )}
       </Card>
 
       <Modal open={!!redirectFor} title={t("notfound.redirect_urls", { value: redirectFor?.length ?? 0 })} onClose={() => setRedirectFor(null)} width={560}
         footer={<><Button variant="secondary" onClick={() => setRedirectFor(null)}>{t("common.cancel")}</Button><Button variant="primary" loading={busy} onClick={createRedirect}>{t("notfound.create_redirect")}</Button></>}>
-        <div className="ecx-grid">
+        <Stack gap={3}>
           <Field label={t("notfound.redirect_type")}><Select value={type} onChange={(e) => setType(e.target.value)} options={redirectOptions(data?.statusCodes ?? settings?._redirectStatusCodes)} /></Field>
           {type !== "410" && type !== "451" && (
             <Field label={t("notfound.target_url")} help={t("notfound.a_path_on_your_site")}><Input value={target} placeholder="/" onChange={(e) => setTarget(e.target.value)} />{ai.enabled && redirectFor?.length === 1 && <Button icon={<AiIcon />} size="sm" variant="ghost" loading={aiBusy} onClick={() => void aiTarget()}>{t("notfound.ai_suggest")}</Button>}</Field>
           )}
           <p className="ecx-muted" style={{ margin: 0 }}>{t("notfound.the_selected_urls_are_removed")}</p>
-        </div>
+        </Stack>
       </Modal>
     </>
   );

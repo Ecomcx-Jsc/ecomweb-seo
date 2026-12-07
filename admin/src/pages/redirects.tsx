@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, api, notify, useAdminRoute } from "@ecomcx/ecomweb-admin-sdk";
+import { Badge, Button, Card, Checkbox, EmptyState, Field, Input, Modal, PageHeader, Select, Tabs, Textarea, api, notify, useAdminRoute, Row as FlexRow, Stack } from "@ecomcx/ecomweb-admin-sdk";
 import { API, Icon, Loading, Pending } from "../ui";
 import { t } from "../i18n";
 import { useSeoQuery } from "../requests";
@@ -51,18 +51,18 @@ export function RedirectModal({ rule, defaultType, codes, onClose, onSaved }: { 
   return (
     <Modal open title={draft.id ? t("redirects.edit_redirect") : t("redirects.add_redirect")} onClose={onClose} width={680}
       footer={<><Button variant="secondary" onClick={onClose}>{t("common.cancel")}</Button><Button variant="primary" loading={saving} onClick={save}>{t("redirects.save")}</Button></>}>
-      <div className="ecx-grid">
+      <Stack gap={3}>
         <Field label={t("redirects.source_urls")} help={t("redirects.a_path_on_your_site")}>
-          <div className="ecx-grid" style={{ gap: 8 }}>
+          <Stack gap={2}>
             {sources.map((s, i) => (
-              <div key={i} className="ecx-flex" style={{ flexWrap: "nowrap" }}>
+              <FlexRow key={i} wrap={false}>
                 <div style={{ flex: 1, minWidth: 0 }}><Input value={s.pattern} placeholder={s.comparison === "regex" ? "^/tin-tuc/(.*)$" : "/duong-dan-cu"} onChange={(e) => setSource(i, { pattern: e.target.value })} /></div>
                 <div style={{ width: 170, flexShrink: 0, maxWidth: "100%" }}><Select value={s.comparison} onChange={(e) => setSource(i, { comparison: e.target.value })} options={COMPARISONS.map((c) => ({ ...c, label: c.label }))} /></div>
                 <Button size="sm" variant="ghost" disabled={sources.length === 1} onClick={() => setDraft({ ...draft, sources: sources.filter((_, j) => j !== i) })} aria-label={t("common.delete")}>{Icon.trash(14)}</Button>
-              </div>
+              </FlexRow>
             ))}
             <div><Button size="sm" variant="secondary" onClick={() => setDraft({ ...draft, sources: [...sources, { pattern: "", comparison: "exact", ignoreCase: true }] })}>{Icon.plus(14)} {t("redirects.add_source")}</Button></div>
-          </div>
+          </Stack>
         </Field>
         <Field label={t("redirects.redirect_type")}>
           <Select value={String(type)} onChange={(e) => setDraft({ ...draft, type: Number(e.target.value) })} options={redirectOptions(codes)} />
@@ -74,7 +74,7 @@ export function RedirectModal({ rule, defaultType, codes, onClose, onSaved }: { 
         )}
         <Field label={t("redirects.notes")}><Input value={draft.notes ?? ""} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} /></Field>
         <Checkbox checked={(draft.status ?? "active") === "active"} onChange={(v) => setDraft({ ...draft, status: v ? "active" : "inactive" })} label={t("redirects.active")} />
-      </div>
+      </Stack>
     </Modal>
   );
 }
@@ -87,13 +87,13 @@ function TestBox() {
     try { setResult(await api.post(`${API}/redirects/test`, { path: path.trim() })); } catch (e) { notify.error(errorText(e)); }
   }
   return (
-    <div className="ecx-flex" style={{ flexWrap: "wrap" }}>
+    <FlexRow>
       <Input style={{ width: 280 }} value={path} placeholder={t("redirects.test_a_path_e_g")} onChange={(e) => { setPath(e.target.value); setResult(null); }} onKeyDown={(e) => e.key === "Enter" && run()} />
       <Button variant="secondary" onClick={run}>{t("redirects.test")}</Button>
       {result && (result.matched
         ? <span style={{ color: "var(--app-success)", fontSize: 13 }}>{!result.target ? t("redirects.matches_rule_returns", { id: result.id, type: result.type }) : t("redirects.matches_rule", { id: result.id, type: result.type, target: result.target })}</span>
         : <span className="ecx-muted">{t("redirects.no_rule_matches")}</span>)}
-    </div>
+    </FlexRow>
   );
 }
 
@@ -189,21 +189,21 @@ export function RedirectsPage() {
           <Button variant="primary" onClick={() => setEditing({})}>{Icon.plus(14)} {t("redirects.add_redirect")}</Button>
         </>} />
       <Card>
-        <div className="ecx-flex" style={{ marginBottom: 12, flexWrap: "wrap" }}>
+        <FlexRow className="ecx-mb-12">
           <Tabs value={status} onChange={(v) => { setStatus(v); setPage(1); setSelected([]); }}
             items={[{ value: "", label: t("redirects.all"), count: total }, { value: "active", label: t("redirects.active"), count: counts.active ?? 0 }, { value: "inactive", label: t("redirects.inactive"), count: counts.inactive ?? 0 }]} />
           <span className="ecx-spacer" />
           <Input style={{ width: 240 }} value={search} placeholder={t("redirects.search_source_target_notes")} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { setQ(search); setPage(1); } }} />
-        </div>
+        </FlexRow>
         <div style={{ marginBottom: 12 }}><TestBox /></div>
         {selected.length > 0 && (
-          <div className="ecx-flex" style={{ marginBottom: 10 }}>
+          <FlexRow className="ecx-mb-10">
             <span className="ecx-muted">{t("redirects.selected", { count: selected.length })}</span>
             <Button size="sm" variant="secondary" onClick={() => bulk("activate")}>{t("redirects.activate")}</Button>
             <Button size="sm" variant="secondary" onClick={() => bulk("deactivate")}>{t("redirects.deactivate")}</Button>
             <Button size="sm" variant="secondary" onClick={() => bulk("reset")}>{t("redirects.reset_hits")}</Button>
             <Button size="sm" variant="danger" onClick={() => bulk("delete")}>{t("common.delete")}</Button>
-          </div>
+          </FlexRow>
         )}
         {!data ? <Pending q={list} /> : items.length === 0 ? (
           <EmptyState title={q ? t("redirects.no_redirects_found") : t("redirects.no_redirects_yet")} description={t("redirects.redirects_are_created_automatically_when")} />
@@ -221,16 +221,16 @@ export function RedirectsPage() {
                     <td><Checkbox checked={selected.includes(r.id)} onChange={(v) => setSelected(v ? [...selected, r.id] : selected.filter((x) => x !== r.id))} /></td>
                     <td>
                       {r.sources.map((s, i) => (
-                        <div key={i} className="ecx-flex" style={{ gap: 6 }}>
+                        <FlexRow key={i} gap={1}>
                           <code className="ecx-mono ecx-trunc" style={{ maxWidth: 320 }}>{s.pattern}</code>
                           {s.comparison !== "exact" && <Badge tone="blue">{COMPARISONS.find((c) => c.value === s.comparison)?.label ?? s.comparison}</Badge>}
-                        </div>
+                        </FlexRow>
                       ))}
-                      <div className="ecx-flex" style={{ gap: 6, marginTop: 2 }}>
+                      <FlexRow gap={1} className="ecx-mt-2">
                         {r.isAuto && <Badge>{t("redirects.automatic")}</Badge>}
                         {r.status !== "active" && <Badge tone="yellow">{t("redirects.inactive")}</Badge>}
                         {r.notes && <span className="ecx-muted ecx-trunc" style={{ maxWidth: 300 }}>{noteText(r.notes)}</span>}
-                      </div>
+                      </FlexRow>
                     </td>
                     <td>{noTarget(r.type) ? <span className="ecx-muted">—</span> : <code className="ecx-mono ecx-trunc" style={{ maxWidth: 280 }}>{r.target}</code>}</td>
                     <td><Badge tone={r.type >= 400 ? "red" : r.type === 301 ? "green" : "yellow"}>{websiteCode(r.type, codes)}</Badge></td>
@@ -247,11 +247,11 @@ export function RedirectsPage() {
           </div>
         )}
         {data && data.totalPages > 1 && (
-          <div className="ecx-flex" style={{ marginTop: 12, justifyContent: "flex-end" }}>
+          <FlexRow justify="end" className="ecx-mt-12">
             <Button size="sm" variant="secondary" disabled={page <= 1} aria-label={t("ui.previous_page")} onClick={() => setPage(page - 1)}>‹</Button>
             <span className="ecx-muted">{t("common.page", { page, totalPages: data.totalPages })}</span>
             <Button size="sm" variant="secondary" disabled={page >= data.totalPages} aria-label={t("ui.next_page")} onClick={() => setPage(page + 1)}>›</Button>
-          </div>
+          </FlexRow>
         )}
       </Card>
 

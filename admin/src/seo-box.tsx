@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AiIcon, Button, Checkbox, Field, Input, Select, Tabs, api, notify, type MetaBoxProps, useAi, useApi } from "@ecomcx/ecomweb-admin-sdk";
+import { AiIcon, Button, Checkbox, Field, Input, Select, Tabs, api, notify, type MetaBoxProps, useAi, useApi, Row as FlexRow, Stack, Grid, Accordion, Badge } from "@ecomcx/ecomweb-admin-sdk";
 import { analyze, quickKeyword, type Check } from "../../frontend/lib/analysis";
 import { META_KEY, postTypeSettings, type PostSeo, type SeoSettings } from "../../frontend/lib/settings";
 import { extract } from "../../frontend/lib/text";
@@ -20,11 +20,11 @@ function SerpPreview({ title, description, url, date, keyword, siteName }: { tit
   const parts = keyword ? description.split(new RegExp(`(${keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "gi")) : [description];
   return (
     <div>
-      <div className="ecx-flex" style={{ marginBottom: 6 }}>
+      <FlexRow className="ecx-mb-6">
         <span className="ecx-muted">{t("seoBox.google_preview")}</span><span className="ecx-spacer" />
         <Button size="sm" variant={mobile ? "ghost" : "secondary"} onClick={() => setMobile(false)} aria-label={t("seoBox.desktop")}>{Icon.desktop(14)}</Button>
         <Button size="sm" variant={mobile ? "secondary" : "ghost"} onClick={() => setMobile(true)} aria-label={t("seoBox.mobile")}>{Icon.mobile(14)}</Button>
-      </div>
+      </FlexRow>
       <div className={`ecx-serp${mobile ? " mobile" : ""}`}>
         <div className="ecx-serp-site"><span className="ecx-serp-favicon">{(siteName || host).slice(0, 1).toUpperCase()}</span><div><div>{siteName || host}</div><div className="ecx-serp-url">{origin}{path ? ` › ${path}` : ""}</div></div></div>
         <div className="ecx-serp-title">{title.length > 65 ? title.slice(0, 62).trimEnd() + "…" : title || t("seoBox.no_title_yet")}</div>
@@ -140,10 +140,12 @@ export function SeoBox(props: MetaBoxProps) {
     usedByOther: usedBy ? usedBy.used : null, countLinks,
   }), [kw, title, description, props.post.slug, props.content, props.siteUrl, site.url, usedBy, countLinks]);
 
+  const empty = !kw && result.wordCount === 0;
   // Lưu điểm cùng bài (không đánh dấu "Chưa lưu") để danh sách bài và bảng điều khiển hiển thị
   const last = useRef<string>("");
   useEffect(() => {
     if (!settings || (props.post.id && props.content === undefined)) return;
+    if (empty) return; // bài trống: chưa chấm, tránh hiện điểm đỏ khi chưa viết gì
     const { score, links } = result;
     const sig = countLinks ? `${score}|${links.internal}|${links.external}` : String(score);
     if (sig === last.current) return;
@@ -162,7 +164,7 @@ export function SeoBox(props: MetaBoxProps) {
   return (
     <div className="ecx-box">
       <div className="ecx-box-head">
-        <ScoreBadge score={result.score} size="lg" />
+        <ScoreBadge score={empty ? null : result.score} size="lg" />
         <div><strong>{kw ? t("seoBox.seo_score") : t("seoBox.no_focus_keyword_yet")}</strong><div className="ecx-muted">{countLinks
           ? t("seoBox.words_internal_links_external_links", { wordCount: result.wordCount, internal: result.links.internal, external: result.links.external })
           : t("seoBox.word_count", { wordCount: result.wordCount })}</div></div>
@@ -170,7 +172,7 @@ export function SeoBox(props: MetaBoxProps) {
       <Tabs value={tab} onChange={setTab} items={[{ value: "general", label: t("common.general") }, { value: "advanced", label: t("seoBox.advanced") }, { value: "social", label: t("seoBox.social") }, { value: "schema", label: t("seoBox.schema") }]} />
       <div style={{ paddingTop: 14 }}>
         {tab === "general" && (
-          <div className="ecx-grid" style={{ gap: 14 }}>
+          <Stack gap={3}>
             <SerpPreview siteName={site.title} title={title} description={description} url={url} keyword={kw} />
             {props.setSlug && (
               <Field label={t("seoBox.slug")} help={t("seoBox.slug_help")}>
@@ -190,13 +192,13 @@ export function SeoBox(props: MetaBoxProps) {
               {ai.enabled && <Button icon={<AiIcon />} size="sm" variant="ghost" loading={aiBusy === "keywords"} onClick={() => void aiKeywords()}>{t("seoBox.ai_keywords")}</Button>}
             </Field>
             {keywords.length > 1 && (
-              <div className="ecx-grid" style={{ gap: 4 }}>
+              <Stack gap={1}>
                 {keywords.slice(1).map((k) => {
                   const q = quickKeyword(k, title, description, props.content as any);
                   return <div key={k} className="ecx-flex ecx-muted"><strong style={{ color: "var(--app-fg)" }}>{k}</strong>
                     <StatusIcon status={q.title ? "pass" : "warning"} />{t("seoBox.title")}<StatusIcon status={q.description ? "pass" : "warning"} />{t("seoBox.description")}<StatusIcon status={q.content ? "pass" : "warning"} />{t("seoBox.content")}</div>;
                 })}
-              </div>
+              </Stack>
             )}
             {usedBy?.used && <Hint tone="warn">{t("seoBox.this_keyword_is_already_the", { posts: usedBy.posts.map((p) => p.title).join(", ") })}</Hint>}
             {catIds.length > 1 && (
@@ -210,37 +212,34 @@ export function SeoBox(props: MetaBoxProps) {
               <Button icon={<AiIcon />} size="sm" variant="secondary" loading={aiBusy === "advice"} onClick={() => void aiAdvice()}>{t("seoBox.ai_advice")}</Button>
               {advice && <p className="ecx-muted" style={{ whiteSpace: "pre-line", marginTop: 8 }}>{advice}</p>}
             </div>}
-            <div>
-              {GROUPS.map((g) => {
+            <Accordion type="multiple" value={Object.keys(open).filter((k) => open[k])}
+              onValueChange={(v) => setOpen(Object.fromEntries(v.map((k) => [k, true])))}
+              items={GROUPS.flatMap((g) => {
                 const list = result.checks.filter((c) => c.group === g.id);
-                if (!list.length) return null;
+                if (!list.length) return [];
                 const bad = list.filter((c) => c.status === "fail").length, warn = list.filter((c) => c.status === "warning").length;
-                return (
-                  <div key={g.id} className="ecx-group">
-                    <button type="button" onClick={() => setOpen({ ...open, [g.id]: !open[g.id] })}>
-                      {g.label}<span className="ecx-spacer" />
-                      {bad > 0 ? <span className="ecx-pill fail">{t("seoBox.errors", { bad })}</span> : warn > 0 ? <span className="ecx-pill warning">{t("seoBox.to_improve", { warn })}</span> : <span className="ecx-pill pass">{t("seoBox.good")}</span>}
-                      <span style={{ transform: open[g.id] ? "rotate(180deg)" : undefined, display: "inline-flex" }}>{Icon.chevron(14)}</span>
-                    </button>
-                    {open[g.id] && <div className="ecx-checks">{list.map((c) => <div key={c.id} className="ecx-check"><StatusIcon status={c.status} /><span>{t(c.message, Object.fromEntries((c.args ?? []).map((a, i) => [i, a])))}</span></div>)}</div>}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+                return [{
+                  value: g.id,
+                  title: <FlexRow>{g.label}<span className="ecx-spacer" />
+                    {bad > 0 ? <Badge tone="red" size="sm">{t("seoBox.errors", { bad })}</Badge> : warn > 0 ? <Badge tone="yellow" size="sm">{t("seoBox.to_improve", { warn })}</Badge> : <Badge tone="green" size="sm">{t("seoBox.good")}</Badge>}
+                  </FlexRow>,
+                  content: <div className="ecx-checks">{list.map((c) => <div key={c.id} className="ecx-check"><StatusIcon status={c.status} /><span>{t(c.message, Object.fromEntries((c.args ?? []).map((a, i) => [i, a])))}</span></div>)}</div>,
+                }];
+              })} />
+          </Stack>
         )}
 
         {tab === "advanced" && (
-          <div className="ecx-grid" style={{ gap: 14 }}>
+          <Stack gap={3}>
             <Field label={t("common.robots")}><RobotsField value={seo.robots} onChange={(v) => update({ robots: v })} allowDefault defaultLabel={t("seoBox.use_the_content_type_settings")} /></Field>
             <Field label={t("seoBox.advanced_snippet")} help={t("seoBox.1_no_limit")}>
-              <div className="ecx-flex">
+              <FlexRow>
                 <span className="ecx-muted">{t("seoBox.snippet_length")}</span><Input type="number" style={{ width: 90 }} value={seo.advancedRobots?.maxSnippet ?? ""} placeholder="-1" onChange={(e) => update({ advancedRobots: { ...seo.advancedRobots, maxSnippet: e.target.value === "" ? undefined : Number(e.target.value) } })} />
                 <span className="ecx-muted">{t("seoBox.image_preview")}</span>
                 <Select value={seo.advancedRobots?.maxImagePreview ?? ""} onChange={(e) => update({ advancedRobots: { ...seo.advancedRobots, maxImagePreview: (e.target.value || undefined) as any } })}
                   options={[{ value: "", label: t("seoBox.default") }, { value: "large", label: t("seoBox.large") }, { value: "standard", label: t("seoBox.standard") }, { value: "none", label: t("seoBox.none") }]} />
                 <span className="ecx-muted">{t("seoBox.video_seconds")}</span><Input type="number" style={{ width: 90 }} value={seo.advancedRobots?.maxVideoPreview ?? ""} placeholder="-1" onChange={(e) => update({ advancedRobots: { ...seo.advancedRobots, maxVideoPreview: e.target.value === "" ? undefined : Number(e.target.value) } })} />
-              </div>
+              </FlexRow>
             </Field>
             <Field label={t("seoBox.canonical_url")} help={t("seoBox.leave_empty_this_page_enter")}>
               <Input value={seo.canonical ?? ""} placeholder={url} onChange={(e) => update({ canonical: e.target.value || undefined })} />
@@ -248,19 +247,19 @@ export function SeoBox(props: MetaBoxProps) {
             <Field label={t("seoBox.name_in_breadcrumbs")} help={t("seoBox.leave_empty_post_title")}>
               <Input value={seo.breadcrumbTitle ?? ""} placeholder={props.post.title} onChange={(e) => update({ breadcrumbTitle: e.target.value || undefined })} />
             </Field>
-          </div>
+          </Stack>
         )}
 
         {tab === "social" && (
-          <div className="ecx-grid-2">
-            <div className="ecx-grid" style={{ gap: 12 }}>
+          <Grid min={260} gap={3}>
+            <Stack gap={3}>
               <strong>Facebook / Zalo</strong>
               <SocialPreview kind="facebook" host={host} title={seo.og?.title || title} description={seo.og?.description || description} image={seo.og?.image?.url || featured || settings?.social?.ogImage?.url} />
               <Field label={t("seoBox.title_2")}><Input value={seo.og?.title ?? ""} placeholder={title} onChange={(e) => update({ og: { ...seo.og, title: e.target.value || undefined } })} /></Field>
               <Field label={t("common.description")}><Input value={seo.og?.description ?? ""} placeholder={description} onChange={(e) => update({ og: { ...seo.og, description: e.target.value || undefined } })} /></Field>
               <Field label={t("seoBox.image")} help={t("seoBox.recommended_1200_630_leave_empty")}><ImageField value={seo.og?.image} onChange={(v) => update({ og: { ...seo.og, image: v } })} /></Field>
-            </div>
-            <div className="ecx-grid" style={{ gap: 12 }}>
+            </Stack>
+            <Stack gap={3}>
               <strong>X (Twitter)</strong>
               <Checkbox checked={seo.twitter?.useOg !== false} onChange={(v) => update({ twitter: { ...seo.twitter, useOg: v } })} label={t("seoBox.same_as_facebook")} />
               {seo.twitter?.useOg === false && <>
@@ -271,19 +270,19 @@ export function SeoBox(props: MetaBoxProps) {
                 <Field label={t("common.description")}><Input value={seo.twitter?.description ?? ""} onChange={(e) => update({ twitter: { ...seo.twitter, description: e.target.value || undefined } })} /></Field>
                 <Field label={t("seoBox.image")}><ImageField value={seo.twitter?.image} onChange={(v) => update({ twitter: { ...seo.twitter, image: v } })} /></Field>
               </>}
-            </div>
-          </div>
+            </Stack>
+          </Grid>
         )}
 
         {tab === "schema" && (
-          <div className="ecx-grid" style={{ gap: 14 }}>
+          <Stack gap={3}>
             {typeCfg.schemaType && typeCfg.schemaType !== "none" && ["Article", "BlogPosting", "NewsArticle"].includes(typeCfg.schemaType) && (
               <Checkbox checked={!seo.disableDefaultSchema} onChange={(v) => update({ disableDefaultSchema: !v || undefined })}
                 label={t("seoBox.default_schema", { schemaType: typeCfg.schemaType })} description={t("seoBox.from_the_content_type_settings")} />
             )}
             <SchemaList value={(seo.schemas ?? []) as any} onChange={(v) => update({ schemas: v })} />
             <Hint>{t("seoBox.check_the_result_with_google")} <a className="ecx-link" href={`https://search.google.com/test/rich-results?url=${encodeURIComponent(url)}`} target="_blank" rel="noreferrer">{t("seoBox.open_the_tool")} {Icon.external(12)}</a></Hint>
-          </div>
+          </Stack>
         )}
       </div>
     </div>

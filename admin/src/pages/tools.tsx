@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Button, Card, PageHeader, api, notify } from "@ecomcx/ecomweb-admin-sdk";
+import { Button, Card, PageHeader, api, notify, Row as FlexRow, Stack } from "@ecomcx/ecomweb-admin-sdk";
 import { API, Hint } from "../ui";
 import { t } from "../i18n";
 import { useSeoQuery } from "../requests";
@@ -49,14 +49,14 @@ export function ToolsPage() {
   return (
     <>
       <PageHeader title={t("tools.seo_tools")} />
-      <div className="ecx-grid">
+      <Stack gap={3}>
         <Card title={t("tools.back_up_settings")}>
           <p className="ecx-muted" style={{ marginTop: 0 }}>{t("tools.download_your_seo_settings_to")}</p>
-          <div className="ecx-flex">
+          <FlexRow>
             <Button variant="secondary" loading={busy === "export"} onClick={exportSettings}>{t("tools.export_settings")}</Button>
             <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) importSettings(f); e.target.value = ""; }} />
             <Button variant="secondary" loading={busy === "import"} onClick={() => fileRef.current?.click()}>{t("tools.import_from_file")}</Button>
-          </div>
+          </FlexRow>
         </Card>
 
         <Card title={t("tools.migrate_from_older_plugins")}>
@@ -74,7 +74,7 @@ export function ToolsPage() {
           <p className="ecx-muted" style={{ marginTop: 0 }}>{t("tools.reset_all_seo_settings_to_2")}</p>
           <Button variant="danger" loading={busy === "reset"} onClick={reset}>{t("tools.restore_defaults")}</Button>
         </Card>
-      </div>
+      </Stack>
     </>
   );
 }
