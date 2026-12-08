@@ -16,8 +16,8 @@ function addScript(src: string) {
   document.head.appendChild(s);
 }
 
-/** Hoãn tải script Google tới khi trang đã tải xong + 5 giây, hoặc khách tương tác (cuộn, chạm, gõ) — cái nào tới trước. */
-const IDLE_MS = 5000;
+/** Hoãn tải script Google tới khi trang đã tải xong + 3 giây, hoặc khách tương tác (cuộn, chạm, gõ) — cái nào tới trước. */
+const IDLE_MS = 3000;
 const WAKE_EVENTS = ["pointerdown", "keydown", "scroll", "touchstart"] as const;
 function afterLoad(fn: () => void) {
   let done = false;
