@@ -44,6 +44,16 @@ public sealed class EcomcxSeoPlugin : CmsPlugin
 
     public override void Register(IPluginContext ctx)
     {
+        // Người không có quyền sửa SEO không ghi được dữ liệu SEO của bài (kể cả noindex) qua API: giữ nguyên giá trị đang lưu
+        ctx.Filters.Add<PostSavingData>(FilterNames.PostData, (d, h) =>
+        {
+            if (d.Data.Meta is { } meta && meta.ContainsKey("_ecx_seo") && !h.Services.GetRequiredService<ICurrentUser>().Can(Caps.Edit))
+            {
+                if (d.Previous?.Meta is { } old && old.ContainsKey("_ecx_seo")) meta["_ecx_seo"] = old["_ecx_seo"]?.DeepClone();
+                else meta.Remove("_ecx_seo");
+            }
+            return ValueTask.FromResult(d);
+        });
         ctx.Capabilities.Add(Caps.Settings, "administrator");
         ctx.Capabilities.Add(Caps.Redirects, "administrator", "editor");
         ctx.Capabilities.Add(Caps.Monitor404, "administrator", "editor");
