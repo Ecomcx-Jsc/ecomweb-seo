@@ -45,12 +45,12 @@ function SeoHeaderItem({ meta, active, toggle }: MetaBoxProps & { active: boolea
   );
 }
 if ((globalThis as any).__CMS_ADMIN__?.registerEditorSidebar)
-  registerEditorSidebar({ id: "ecx-seo", title: "SEO", priority: 20, headerItem: SeoHeaderItem, component: SeoBox });
-else registerMetaBox({ id: "ecx-seo", title: "SEO", context: "main", priority: 20, component: SeoBox });
+  registerEditorSidebar({ id: "ecx-seo", capability: "ecx_seo_edit", title: "SEO", priority: 20, headerItem: SeoHeaderItem, component: SeoBox });
+else registerMetaBox({ id: "ecx-seo", capability: "ecx_seo_edit", title: "SEO", context: "main", priority: 20, component: SeoBox });
 
 // ------------------------------------------------------------------ danh sách bài: điểm + từ khoá
 registerPostListColumn({
-  id: "ecx-seo", title: "SEO", metaKeys: [META_KEY], width: 150,
+  id: "ecx-seo", capability: "ecx_seo_edit", title: "SEO", metaKeys: [META_KEY], width: 150,
   component: ({ row }) => {
     const seo = (row.meta?.[META_KEY] ?? {}) as PostSeo;
     const kw = seo.focusKeywords?.[0];
@@ -94,7 +94,7 @@ function TermSeoBox({ meta, setMeta, term }: TermMetaBoxProps) {
     </Stack>
   );
 }
-registerTermMetaBox({ id: "ecx-seo", title: "SEO", component: TermSeoBox });
+registerTermMetaBox({ id: "ecx-seo", capability: "ecx_seo_edit", title: "SEO", component: TermSeoBox });
 
 // ------------------------------------------------------------------ widget bảng tin
 function SeoWidget() {
@@ -112,4 +112,4 @@ function SeoWidget() {
     </Stack>
   );
 }
-registerDashboardWidget({ id: "ecx-seo", title: "SEO", component: SeoWidget });
+registerDashboardWidget({ id: "ecx-seo", capability: "ecx_seo_edit", title: "SEO", component: SeoWidget });
