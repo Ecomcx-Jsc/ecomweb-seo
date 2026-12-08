@@ -16,6 +16,25 @@ function addScript(src: string) {
   document.head.appendChild(s);
 }
 
+/** Hoãn tải script Google tới khi trang đã tải xong + 5 giây, hoặc khách tương tác (cuộn, chạm, gõ) — cái nào tới trước. */
+const IDLE_MS = 5000;
+const WAKE_EVENTS = ["pointerdown", "keydown", "scroll", "touchstart"] as const;
+function afterLoad(fn: () => void) {
+  let done = false;
+  const run = () => {
+    if (done) return;
+    done = true;
+    WAKE_EVENTS.forEach((e) => window.removeEventListener(e, run));
+    fn();
+  };
+  const arm = () => {
+    WAKE_EVENTS.forEach((e) => window.addEventListener(e, run, { once: true, passive: true }));
+    window.setTimeout(run, IDLE_MS);
+  };
+  if (document.readyState === "complete") arm();
+  else window.addEventListener("load", arm, { once: true });
+}
+
 /**
  * GA4 / GTM theo Google Consent Mode v2 (chế độ cơ bản): chưa có nhóm "statistics" hay "marketing" nào được phép thì không tải
  * script Google; khách cho phép sau (sự kiện "consent.changed") thì tải ngay; khách đổi ý → gtag("consent", "update").
@@ -33,8 +52,9 @@ export function GoogleTags({ ga, gtm }: { ga: string | null; gtm: string | null 
       // eslint-disable-next-line prefer-rest-params
       w.gtag = w.gtag || function gtag() { w.dataLayer!.push(arguments); };
       w.gtag("consent", "default", state());
-      if (ga) { addScript(`https://www.googletagmanager.com/gtag/js?id=${ga}`); w.gtag("js", new Date()); w.gtag("config", ga); }
-      if (gtm) { w.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" }); addScript(`https://www.googletagmanager.com/gtm.js?id=${gtm}`); }
+      // gtag/dataLayer sẵn sàng ngay (sự kiện xếp hàng); chỉ tệp script nặng được hoãn → không tranh băng thông với nội dung trang
+      if (ga) { w.gtag("js", new Date()); w.gtag("config", ga); afterLoad(() => addScript(`https://www.googletagmanager.com/gtag/js?id=${ga}`)); }
+      if (gtm) { w.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" }); afterLoad(() => addScript(`https://www.googletagmanager.com/gtm.js?id=${gtm}`)); }
     };
     load();
     return client.on("consent.changed" as never, () => (w.__ecxSeoTags ? w.gtag?.("consent", "update", state()) : load()));
