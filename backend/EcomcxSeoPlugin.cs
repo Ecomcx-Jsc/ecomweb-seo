@@ -49,8 +49,12 @@ public sealed class EcomcxSeoPlugin : CmsPlugin
         {
             if (d.Data.Meta is { } meta && meta.ContainsKey("_ecx_seo") && !h.Services.GetRequiredService<ICurrentUser>().Can(Caps.Edit))
             {
-                if (d.Previous?.Meta is { } old && old.ContainsKey("_ecx_seo")) meta["_ecx_seo"] = old["_ecx_seo"]?.DeepClone();
-                else meta.Remove("_ecx_seo");
+                var had = d.Previous?.Meta is { } old && old.ContainsKey("_ecx_seo");
+                var before = had ? d.Previous!.Meta["_ecx_seo"] : null;
+                // Giữ nguyên giá trị cũ khi client gửi lại nguyên văn (trình soạn gửi cả meta); đổi thật thì báo lỗi rõ ràng thay vì bỏ âm thầm
+                if (meta["_ecx_seo"] is { } sent && !JsonNode.DeepEquals(sent, before))
+                    throw new HookAbortException("Bạn không có quyền sửa dữ liệu SEO (ecx_seo_edit)");
+                if (had) meta["_ecx_seo"] = before?.DeepClone(); else meta.Remove("_ecx_seo");
             }
             return ValueTask.FromResult(d);
         });
@@ -58,8 +62,11 @@ public sealed class EcomcxSeoPlugin : CmsPlugin
         {
             if (d.Meta.ContainsKey("_ecx_seo") && !h.Services.GetRequiredService<ICurrentUser>().Can(Caps.Edit))
             {
-                if (d.Previous is { } old && old.ContainsKey("_ecx_seo")) d.Meta["_ecx_seo"] = old["_ecx_seo"]?.DeepClone();
-                else d.Meta.Remove("_ecx_seo");
+                var had = d.Previous is { } old && old.ContainsKey("_ecx_seo");
+                var before = had ? d.Previous!["_ecx_seo"] : null;
+                if (d.Meta["_ecx_seo"] is { } sent && !JsonNode.DeepEquals(sent, before))
+                    throw new HookAbortException("Bạn không có quyền sửa dữ liệu SEO (ecx_seo_edit)");
+                if (had) d.Meta["_ecx_seo"] = before?.DeepClone(); else d.Meta.Remove("_ecx_seo");
             }
             return ValueTask.FromResult(d);
         });
@@ -95,7 +102,12 @@ public sealed class EcomcxSeoPlugin : CmsPlugin
             r.MapGet("/settings", async (IOptionStore options, ICurrentUser user, CancellationToken ct) =>
             {
                 var s = await SeoSettings.LoadAsync(options, ct);
-                return Results.Ok(user.Can(Caps.Settings) ? SeoSettings.ForAdmin(s) : SeoSettings.ForPublic(s));
+                if (user.Can(Caps.Settings)) return Results.Ok(SeoSettings.ForAdmin(s));
+                var view = SeoSettings.ForPublic(s);
+                // Trang Chuyển hướng / Theo dõi 404 của người có quyền riêng vẫn cần đúng phần cấu hình của mình
+                if (user.Can(Caps.Redirects) && s["redirections"] is { } red) view["redirections"] = red.DeepClone();
+                if (user.Can(Caps.Monitor404) && s["monitor404"] is { } mon) view["monitor404"] = mon.DeepClone();
+                return Results.Ok(view);
             }).RequireCapability(Caps.Edit);
 
             r.MapPut("/settings", async (JsonObject input, IOptionStore options, IDbConnectionFactory db, IHookBus hooks, CancellationToken ct) =>
