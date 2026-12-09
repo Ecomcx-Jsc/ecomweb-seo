@@ -54,6 +54,15 @@ public sealed class EcomcxSeoPlugin : CmsPlugin
             }
             return ValueTask.FromResult(d);
         });
+        ctx.Filters.Add<ObjectMetaSavingData>("term.meta", (d, h) =>
+        {
+            if (d.Meta.ContainsKey("_ecx_seo") && !h.Services.GetRequiredService<ICurrentUser>().Can(Caps.Edit))
+            {
+                if (d.Previous is { } old && old.ContainsKey("_ecx_seo")) d.Meta["_ecx_seo"] = old["_ecx_seo"]?.DeepClone();
+                else d.Meta.Remove("_ecx_seo");
+            }
+            return ValueTask.FromResult(d);
+        });
         ctx.Capabilities.Add(Caps.Settings, "administrator");
         ctx.Capabilities.Add(Caps.Redirects, "administrator", "editor");
         ctx.Capabilities.Add(Caps.Monitor404, "administrator", "editor");
@@ -82,8 +91,12 @@ public sealed class EcomcxSeoPlugin : CmsPlugin
 
         ctx.Endpoints.Map(r =>
         {
-            r.MapGet("/settings", async (IOptionStore options, CancellationToken ct) =>
-                Results.Ok(SeoSettings.ForAdmin(await SeoSettings.LoadAsync(options, ct)))).RequireCapability(Caps.Edit);
+            // Đủ cho hộp SEO của bài: người chỉ có ecx_seo_edit nhận bản "công khai" (không secret, không cấu hình 404 / chuyển hướng); cài đặt đầy đủ cần ecx_seo_settings
+            r.MapGet("/settings", async (IOptionStore options, ICurrentUser user, CancellationToken ct) =>
+            {
+                var s = await SeoSettings.LoadAsync(options, ct);
+                return Results.Ok(user.Can(Caps.Settings) ? SeoSettings.ForAdmin(s) : SeoSettings.ForPublic(s));
+            }).RequireCapability(Caps.Edit);
 
             r.MapPut("/settings", async (JsonObject input, IOptionStore options, IDbConnectionFactory db, IHookBus hooks, CancellationToken ct) =>
             {
