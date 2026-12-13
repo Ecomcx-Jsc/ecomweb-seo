@@ -1,7 +1,7 @@
 {
   "name": "%plugin.name%",
   "slug": "ecomcx-seo",
-  "version": "1.9.2",
+  "version": "1.10.0",
   "author": "Ecomcx",
   "description": "%plugin.description%",
   "ai": {
@@ -37,7 +37,10 @@
     "cms": ">=1.26.3 <2.0.0"
   },
   "permissions": [
-    "network",
+    "network:api.indexnow.org",
+    "network:searchconsole.googleapis.com",
+    "network:oauth2.googleapis.com",
+    "network:*",
     "ai"
   ],
   "backend": {

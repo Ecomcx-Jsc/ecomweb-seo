@@ -74,7 +74,7 @@ public static class IndexNow
                 return Results.Ok(new { key, keyLocation = site + KeyPath, siteUrl = site, history });
             }).RequireCapability(Caps.Settings);
 
-            r.MapPost("/indexnow/submit", async (SubmitInput input, IOptionStore options, IDbConnectionFactory db, IHttpClientFactory http, CancellationToken ct) =>
+            r.MapPost("/indexnow/submit", async (SubmitInput input, IOptionStore options, IDbConnectionFactory db, CancellationToken ct) =>
             {
                 var site = await SiteUrlAsync(options, ct);
                 var urls = input.Urls.Select(u => u.Trim()).Where(u => u.Length > 0).Select(u => u.StartsWith('/') ? site + u : u).Distinct().Take(10_000).ToList();
@@ -82,7 +82,7 @@ public static class IndexNow
                 var host = Uri.TryCreate(site, UriKind.Absolute, out var su) ? su.Host : "";
                 if (urls.Any(u => !Uri.TryCreate(u, UriKind.Absolute, out var x) || x.Host != host))
                     return Results.Json(new { title = Text.T("ecomcx-seo:indexNow.only_urls_of_this_website") }, statusCode: 422);
-                var (status, message) = await SendAsync(http, options, db, urls, ct);
+                var (status, message) = await SendAsync(ctx.Http, options, db, urls, ct);
                 await LogAsync(db, urls, status, message, "manual", ct);
                 return Results.Ok(new { status, message });
             }).RequireCapability(Caps.Settings);
@@ -125,24 +125,22 @@ public static class IndexNow
             var options = sp.GetRequiredService<IOptionStore>();
             var url = await SiteUrlAsync(options, jc.CancellationToken) + job.Link;
             var db = sp.GetRequiredService<IDbConnectionFactory>();
-            var (status, message) = await SendAsync(sp.GetRequiredService<IHttpClientFactory>(), options, db, [url], jc.CancellationToken);
+            var (status, message) = await SendAsync(ctx.Http, options, db, [url], jc.CancellationToken);
             await LogAsync(db, [url], status, message, "auto", jc.CancellationToken);
             // Máy tìm kiếm bận / lỗi máy chủ / mất kết nối → để hàng đợi thử lại (khoá sai, URL sai thì không thử lại)
             if (status == 429 || status >= 500 || message == ConnectFailed) throw new InvalidOperationException($"IndexNow request failed (HTTP {status}).");
         }, new JobTypeOptions { MaxAttempts = 5, RetryDelay = TimeSpan.FromMinutes(1), Timeout = TimeSpan.FromSeconds(30), Label = Text.T("ecomcx-seo:indexNow.submit_urls_to_indexnow") });
 
-    private static async Task<(int Status, string Message)> SendAsync(IHttpClientFactory http, IOptionStore options, IDbConnectionFactory db, List<string> urls, CancellationToken ct)
+    private static async Task<(int Status, string Message)> SendAsync(IPluginHttp http, IOptionStore options, IDbConnectionFactory db, List<string> urls, CancellationToken ct)
     {
         var site = await SiteUrlAsync(options, ct);
         if (!Uri.TryCreate(site, UriKind.Absolute, out var u)) return (0, Text.T("ecomcx-seo:indexNow.the_site_address_settings_general"));
         if (u.IsLoopback || u.Host.EndsWith(".local") || u.Host.EndsWith(".localhost"))
             return (0, Text.T("ecomcx-seo:indexNow.skipped_the_site_runs_on"));
         var key = await EnsureKeyAsync(options, db, ct);
-        var client = http.CreateClient("ecx-seo");
-        client.Timeout = TimeSpan.FromSeconds(15);
         try
         {
-            var res = await client.PostAsJsonAsync(Endpoint, new { host = u.Host, key, keyLocation = site + KeyPath, urlList = urls }, ct);
+            using var res = await http.PostJsonAsync(Endpoint, new { host = u.Host, key, keyLocation = site + KeyPath, urlList = urls }, ct);
             var message = (int)res.StatusCode switch
             {
                 200 => Text.T("ecomcx-seo:indexNow.submitted_accepted_by_search_engines"),
@@ -155,7 +153,7 @@ public static class IndexNow
             };
             return ((int)res.StatusCode, message);
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { return (0, ConnectFailed); }
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or PluginPermissionException) { return (0, ConnectFailed); }
     }
 
     private static async Task LogAsync(IDbConnectionFactory db, List<string> urls, int status, string message, string source, CancellationToken ct)

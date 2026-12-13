@@ -42,8 +42,8 @@ public static class SearchConsole
             }).RequireCapability(Caps.Analysis);
 
             // Tổng quan + chuỗi theo ngày
-            r.MapGet("/analytics/summary", (int? days, IOptionStore options, IHttpClientFactory http, CancellationToken ct) =>
-                QueryAsync(options, http, Range(days), ["date"], null, 500, ct, rows => new JsonObject
+            r.MapGet("/analytics/summary", (int? days, IOptionStore options, CancellationToken ct) =>
+                QueryAsync(options, ctx.Http, Range(days), ["date"], null, 500, ct, rows => new JsonObject
                 {
                     ["totals"] = Totals(rows),
                     ["daily"] = new JsonArray(rows.Select(x => (JsonNode)new JsonObject
@@ -54,17 +54,17 @@ public static class SearchConsole
                 })).RequireCapability(Caps.Analysis);
 
             // Trang / từ khoá hàng đầu
-            r.MapGet("/analytics/top", (string? dim, int? days, int? limit, string? page, IOptionStore options, IHttpClientFactory http, CancellationToken ct) =>
+            r.MapGet("/analytics/top", (string? dim, int? days, int? limit, string? page, IOptionStore options, CancellationToken ct) =>
             {
                 var dimension = dim == "query" ? "query" : "page";
                 var filter = string.IsNullOrWhiteSpace(page) ? null : new { dimension = "page", @operator = "contains", expression = page };
-                return QueryAsync(options, http, Range(days), [dimension], filter, Math.Clamp(limit ?? 50, 1, 1000), ct,
+                return QueryAsync(options, ctx.Http, Range(days), [dimension], filter, Math.Clamp(limit ?? 50, 1, 1000), ct,
                     rows => new JsonObject { ["rows"] = new JsonArray(rows.Select(x => (JsonNode)Row(x)).ToArray()) });
             }).RequireCapability(Caps.Analysis);
 
             // Thứ hạng một từ khoá theo ngày
-            r.MapGet("/analytics/keyword", (string q, int? days, IOptionStore options, IHttpClientFactory http, CancellationToken ct) =>
-                QueryAsync(options, http, Range(days), ["date"], new { dimension = "query", @operator = "equals", expression = q.Trim().ToLowerInvariant() }, 500, ct,
+            r.MapGet("/analytics/keyword", (string q, int? days, IOptionStore options, CancellationToken ct) =>
+                QueryAsync(options, ctx.Http, Range(days), ["date"], new { dimension = "query", @operator = "equals", expression = q.Trim().ToLowerInvariant() }, 500, ct,
                     rows => new JsonObject
                     {
                         ["keyword"] = q, ["totals"] = Totals(rows),
@@ -104,7 +104,7 @@ public static class SearchConsole
         return new JsonObject { ["clicks"] = clicks, ["impressions"] = impressions, ["ctr"] = impressions > 0 ? clicks / impressions : 0, ["position"] = Math.Round(position, 1) };
     }
 
-    private static async Task<IResult> QueryAsync(IOptionStore options, IHttpClientFactory http, (string Start, string End) range, string[] dims, object? filter, int limit,
+    private static async Task<IResult> QueryAsync(IOptionStore options, IPluginHttp http, (string Start, string End) range, string[] dims, object? filter, int limit,
         CancellationToken ct, Func<List<JsonNode>, JsonObject> shape)
     {
         var (acc, property, error) = await ConfigAsync(options, ct);
@@ -114,13 +114,12 @@ public static class SearchConsole
         try
         {
             var token = await TokenAsync(http, acc!, ct);
-            var client = http.CreateClient("ecx-seo");
             using var req = new HttpRequestMessage(HttpMethod.Post, $"https://searchconsole.googleapis.com/webmasters/v3/sites/{Uri.EscapeDataString(property!)}/searchAnalytics/query")
             {
                 Content = JsonContent.Create(new { startDate = range.Start, endDate = range.End, dimensions = dims, rowLimit = limit, dimensionFilterGroups = filter is null ? null : new[] { new { filters = new[] { filter } } } }),
             };
             req.Headers.Authorization = new("Bearer", token);
-            using var res = await client.SendAsync(req, ct);
+            using var res = await http.SendAsync(req, ct);
             var body = await res.Content.ReadFromJsonAsync<JsonNode>(ct);
             if (!res.IsSuccessStatusCode)
                 return Results.Json(new { title = Text.T("ecomcx-seo:searchConsole.search_console_rejected_the_request"), errors = new { google = new[] { body?["error"]?["message"]?.ToString() ?? $"HTTP {(int)res.StatusCode}" } } }, statusCode: 502);
@@ -130,7 +129,7 @@ public static class SearchConsole
             Remember(Cache, key, (DateTimeOffset.UtcNow.AddMinutes(30), data), x => x.Item1);
             return Results.Ok(data);
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or CryptographicException or JsonException)
+        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or CryptographicException or JsonException or PluginPermissionException)
         {
             return Results.Json(new { title = Text.T("ecomcx-seo:searchConsole.couldn_t_connect_to_or"), errors = new { google = new[] { e.Message } } }, statusCode: 502);
         }
@@ -156,7 +155,7 @@ public static class SearchConsole
     }
 
     /// <summary>Đổi JWT ký bằng khoá riêng của service account lấy access token (cache tới khi gần hết hạn).</summary>
-    private static async Task<string> TokenAsync(IHttpClientFactory http, Account acc, CancellationToken ct)
+    private static async Task<string> TokenAsync(IPluginHttp http, Account acc, CancellationToken ct)
     {
         if (Tokens.TryGetValue(acc.Id, out var t) && t.Exp > DateTimeOffset.UtcNow.AddMinutes(2)) return t.Token;
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
@@ -166,11 +165,11 @@ public static class SearchConsole
         using var rsa = RSA.Create();
         rsa.ImportFromPem(acc.PrivateKey);
         var signature = B64(rsa.SignData(Encoding.ASCII.GetBytes($"{header}.{claims}"), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
-        var client = http.CreateClient("ecx-seo");
-        using var res = await client.PostAsync(acc.TokenUri, new FormUrlEncodedContent(new Dictionary<string, string>
+        using var tokenReq = new HttpRequestMessage(HttpMethod.Post, acc.TokenUri)
         {
-            ["grant_type"] = "urn:ietf:params:oauth:grant-type:jwt-bearer", ["assertion"] = $"{header}.{claims}.{signature}",
-        }), ct);
+            Content = new ByteArrayContent(Encoding.UTF8.GetBytes($"grant_type={Uri.EscapeDataString("urn:ietf:params:oauth:grant-type:jwt-bearer")}&assertion={Uri.EscapeDataString($"{header}.{claims}.{signature}")}")) { Headers = { ContentType = new("application/x-www-form-urlencoded") } },
+        };
+        using var res = await http.SendAsync(tokenReq, ct);
         var body = await res.Content.ReadFromJsonAsync<JsonNode>(ct);
         if (!res.IsSuccessStatusCode || body?["access_token"] is null)
             throw new HttpRequestException(body?["error_description"]?.ToString() ?? body?["error"]?.ToString() ?? $"HTTP {(int)res.StatusCode}");

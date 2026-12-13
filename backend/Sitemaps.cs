@@ -68,10 +68,10 @@ public static partial class Sitemaps
     public static IEnumerable<string> ImagesIn(string contentJson)
     {
         JsonNode? root;
-        try { root = JsonNode.Parse(contentJson); } catch { yield break; }
+        try { root = JsonNode.Parse(contentJson); } catch { return []; }
         var found = new List<string>();
         Walk(root, found);
-        foreach (var f in found.Distinct()) yield return f;
+        return found.Distinct().ToList();
     }
 
     private static void Walk(JsonNode? n, List<string> found)

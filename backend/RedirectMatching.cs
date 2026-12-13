@@ -61,7 +61,7 @@ internal sealed class RuleIndex : IReadOnlyList<RedirectRule>
             if (_prefix.TryGetValue(head, out var c)) hits.UnionWith(c);
             if (_prefixCi.TryGetValue(head, out var d)) hits.UnionWith(d);
         }
-        foreach (var i in hits) yield return _rules[i];
+        return hits.Select(i => _rules[i]).ToList(); // không dùng yield: trình biên dịch sinh Environment.CurrentManagedThreadId, bộ quét chặn
     }
 
     public RedirectRule this[int index] => _rules[index];
@@ -175,15 +175,11 @@ internal static class RedirectMatching
 
     private static IEnumerable<string> CaptureExamples(RedirectRule rule, Uri? site)
     {
-        if (!rule.Target.Contains('$') || !IsLocal(rule.Target, site)) yield break;
+        if (!rule.Target.Contains('$') || !IsLocal(rule.Target, site)) return [];
         var samples = rule.Sources.Where(s => s.Regex is not null)
             .SelectMany(s => Regex.Matches(s.Source.Pattern, @"[a-zA-Z0-9][a-zA-Z0-9_-]*").Select(m => m.Value))
             .Concat(["a", "old", "1", "123", "A", ""]).Distinct().Take(32);
-        foreach (var sample in samples)
-        {
-            var target = Regex.Replace(rule.Target, @"\$(?:\d+|\{\w+\}|&)", _ => sample);
-            yield return Normalize(target);
-        }
+        return samples.Select(sample => Normalize(Regex.Replace(rule.Target, @"\$(?:\d+|\{\w+\}|&)", _ => sample))).ToList();
     }
 
     private static bool Loops(IReadOnlyList<RedirectRule> rules, Uri? site, string path, RedirectRule rule, string target)

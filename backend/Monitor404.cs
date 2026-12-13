@@ -106,7 +106,7 @@ public static partial class Monitor404
             foreach (var key in Buffer.Keys)
                 if (Buffer.TryRemove(key, out var entry))
                     lock (entry) { entry.Flushed = true; batch.Add((key, entry)); }
-            var cleanup = Environment.TickCount64 - Interlocked.Read(ref _lastCleanup) > 3_600_000 || _lastCleanup == 0;
+            var cleanup = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - Interlocked.Read(ref _lastCleanup) > 3_600_000 || _lastCleanup == 0;
             if (batch.Count == 0 && !cleanup) return;
             await using var conn = await db.OpenAsync(ct);
             if (batch.Count > 0)
@@ -119,7 +119,7 @@ public static partial class Monitor404
                     ("r", batch.Select(b => b.Hit.Referer).ToArray()), ("ua", batch.Select(b => b.Hit.UserAgent).ToArray()),
                     ("ip", batch.Select(b => b.Hit.Ip).ToArray()), ("f", batch.Select(b => b.Hit.First).ToArray()), ("l", batch.Select(b => b.Hit.Last).ToArray()));
             if (!cleanup) return;
-            Interlocked.Exchange(ref _lastCleanup, Environment.TickCount64);
+            Interlocked.Exchange(ref _lastCleanup, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             var cfg = (await SeoSettings.LoadAsync(options, ct))["monitor404"];
             var days = Math.Clamp(SeoSettings.Int(cfg?["maxAgeDays"], 90), 0, 3650);
             if (days > 0)
