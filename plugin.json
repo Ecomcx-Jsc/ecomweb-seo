@@ -34,7 +34,7 @@
     ]
   },
   "requires": {
-    "cms": ">=1.26.3 <2.0.0"
+    "cms": ">=1.53.0 <2.0.0"
   },
   "permissions": [
     "network:api.indexnow.org",
