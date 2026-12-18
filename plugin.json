@@ -31,7 +31,164 @@
       "từ khoá",
       "chuyển hướng",
       "sơ đồ trang"
-    ]
+    ],
+    "aiContract": 1,
+    "data": {
+      "post-seo": {
+        "label": "SEO từng bài",
+        "perLocale": true,
+        "read": "ecx_seo_edit",
+        "write": "ecx_seo_edit",
+        "fields": {
+          "title": "text",
+          "description": "text",
+          "canonical": "url",
+          "breadcrumbTitle": "label",
+          "focusKeyword": "label",
+          "robots": "config",
+          "advancedRobots": "config",
+          "disableDefaultSchema": "config",
+          "og": {
+            "role": "config",
+            "fields": {
+              "title": "text",
+              "description": "text",
+              "image": "media"
+            }
+          },
+          "twitter": {
+            "role": "config",
+            "fields": {
+              "title": "text",
+              "description": "text",
+              "image": "media"
+            }
+          },
+          "schemas": {
+            "role": "config",
+            "fields": {
+              "type": "config",
+              "json": "code"
+            }
+          }
+        }
+      },
+      "seo-settings": {
+        "label": "Cài đặt SEO",
+        "perLocale": true,
+        "read": "ecx_seo_settings",
+        "write": "ecx_seo_settings",
+        "fields": {
+          "titles": {
+            "role": "config",
+            "fields": {
+              "home": {
+                "role": "config",
+                "fields": {
+                  "title": "text",
+                  "description": "text",
+                  "ogTitle": "text",
+                  "ogDescription": "text",
+                  "ogImage": "media"
+                }
+              }
+            }
+          },
+          "social": {
+            "role": "config",
+            "fields": {
+              "facebookUrl": "url",
+              "twitterUsername": "config",
+              "ogImage": "media"
+            }
+          },
+          "knowledgeGraph": {
+            "role": "config",
+            "fields": {
+              "name": "label",
+              "alternateName": "label",
+              "description": "text",
+              "logo": "media",
+              "url": "url"
+            }
+          },
+          "breadcrumbs": {
+            "role": "config",
+            "fields": {
+              "homeLabel": "label",
+              "prefix": "label",
+              "notFoundLabel": "label"
+            }
+          },
+          "schema": {
+            "role": "config",
+            "fields": {
+              "templates": {
+                "role": "config",
+                "fields": {
+                  "name": "label",
+                  "json": "code"
+                }
+              }
+            }
+          },
+          "robotsTxt": {
+            "role": "config",
+            "fields": {
+              "content": "code"
+            }
+          },
+          "llmsTxt": {
+            "role": "config",
+            "fields": {
+              "extra": "text"
+            }
+          },
+          "webmaster": {
+            "role": "config",
+            "fields": {
+              "google": "config",
+              "bing": "config",
+              "custom": "code"
+            }
+          },
+          "analytics": {
+            "role": "config",
+            "fields": {
+              "ga4": "config",
+              "gtm": "config",
+              "searchConsoleProperty": "config",
+              "serviceAccount": "secret"
+            }
+          },
+          "indexNow": {
+            "role": "config",
+            "fields": {
+              "key": "secret"
+            }
+          }
+        }
+      },
+      "redirects": {
+        "label": "Chuyển hướng",
+        "perLocale": false,
+        "read": "ecx_seo_redirects",
+        "write": "ecx_seo_redirects",
+        "fields": {
+          "sources": {
+            "role": "config",
+            "fields": {
+              "pattern": "url",
+              "comparison": "config"
+            }
+          },
+          "target": "url",
+          "type": "config",
+          "status": "config",
+          "notes": "text"
+        }
+      }
+    }
   },
   "requires": {
     "cms": ">=1.53.0 <2.0.0"
