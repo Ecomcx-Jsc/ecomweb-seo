@@ -12,6 +12,7 @@ import { SettingsPage } from "./pages/settings";
 import { SitemapPage } from "./pages/sitemap";
 import { TitlesPage } from "./pages/titles";
 import { ToolsPage } from "./pages/tools";
+import { seoArticleAi } from "./seo-ai";
 import { SeoBox } from "./seo-box";
 import { API, Counter, ImageField, RobotsField, SEO_AI, ScoreBadge, TemplateInput, publicTypesParam, useContentTypes } from "./ui";
 import "./seo.css";
@@ -44,9 +45,11 @@ function SeoHeaderItem({ meta, active, toggle }: MetaBoxProps & { active: boolea
     </button>
   );
 }
+// Ô SEO cho AI của trình soạn; CMS cũ bỏ qua khoá này
+const articleAi = { ai: seoArticleAi } as object;
 if ((globalThis as any).__CMS_ADMIN__?.registerEditorSidebar)
-  registerEditorSidebar({ id: "ecx-seo", capability: "ecx_seo_edit", title: "SEO", priority: 20, headerItem: SeoHeaderItem, component: SeoBox });
-else registerMetaBox({ id: "ecx-seo", capability: "ecx_seo_edit", title: "SEO", context: "main", priority: 20, component: SeoBox });
+  registerEditorSidebar({ id: "ecx-seo", capability: "ecx_seo_edit", title: "SEO", priority: 20, headerItem: SeoHeaderItem, component: SeoBox, ...articleAi });
+else registerMetaBox({ id: "ecx-seo", capability: "ecx_seo_edit", title: "SEO", context: "main", priority: 20, component: SeoBox, ...articleAi });
 
 // ------------------------------------------------------------------ danh sách bài: điểm + từ khoá
 registerPostListColumn({

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AiIcon, Button, Checkbox, Field, Input, Select, Tabs, api, notify, type MetaBoxProps, useAi, useApi, Row as FlexRow, Stack, Grid, Accordion, Badge } from "@ecomcx/ecomweb-admin-sdk";
-import { analyze, quickKeyword, type Check } from "../../frontend/lib/analysis";
+import { quickKeyword, type Check } from "../../frontend/lib/analysis";
 import { META_KEY, postTypeSettings, type PostSeo, type SeoSettings } from "../../frontend/lib/settings";
 import { extract } from "../../frontend/lib/text";
-import { replaceVars, type VarContext } from "../../frontend/lib/vars";
+import { seoState } from "./seo-ai";
 import { SchemaList } from "./schema-editor";
 import { API, Counter, Hint, Icon, ImageField, RobotsField, SEO_AI, ScoreBadge, StatusIcon, TemplateInput } from "./ui";
 import { t } from "./i18n";
@@ -119,26 +119,15 @@ export function SeoBox(props: MetaBoxProps) {
       update({ [field]: text });
     } catch (e) { notify.error((e as Error).message); } finally { setAiBusy(null); }
   }
-  const vars: VarContext = {
-    site: { title: site.title, tagline: site.tagline, url: site.url }, sep: settings?.general?.separator || "-",
-    post: { id: props.post.id, type: props.postType, title: props.post.title, excerpt: props.excerpt, contentText, link: props.link, publishedAt: props.post.publishedAt ?? new Date().toISOString(), updatedAt: props.post.updatedAt },
-    locale: props.locale,
-  };
-  const titleTpl = seo.title || typeCfg.title || "%title% %sep% %sitename%";
-  const descTpl = seo.description || typeCfg.description || "%excerpt%";
-  const title = replaceVars(titleTpl, vars);
-  const description = replaceVars(descTpl, vars);
+  const state = seoState(props, settings, site, contentText, usedBy ? usedBy.used : null);
+  const { vars, titleTpl, descTpl, title, description, countLinks } = state;
   // Bản xem trước theo slug đang sửa (chưa lưu): thay đoạn cuối của đường dẫn bằng slug hiện tại
   const slugNow = props.post.slug ?? "";
   const link0 = props.link ?? "";
   const link = slugNow && link0 && link0 !== "/" ? link0.replace(/[^/]*(\/?)$/, `${slugNow}$1`) : link0;
   const url = (props.siteUrl ?? site.url) + link;
 
-  const countLinks = !!settings && settings.modules?.linkCounter !== false;
-  const result = useMemo(() => analyze({
-    keyword: kw, title, description, slug: props.post.slug ?? "", content: props.content as any, siteUrl: props.siteUrl ?? site.url,
-    usedByOther: usedBy ? usedBy.used : null, countLinks,
-  }), [kw, title, description, props.post.slug, props.content, props.siteUrl, site.url, usedBy, countLinks]);
+  const result = useMemo(state.analysis, [kw, title, description, props.post.slug, props.content, props.siteUrl, site.url, usedBy, countLinks]);
 
   const empty = !kw && result.wordCount === 0;
   // Lưu điểm cùng bài (không đánh dấu "Chưa lưu") để danh sách bài và bảng điều khiển hiển thị
