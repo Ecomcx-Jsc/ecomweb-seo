@@ -1115,7 +1115,7 @@
  "ai.action_seo_edit_name": "Change SEO titles, descriptions, keywords",
  "ai.action_seo_edit": "Propose SEO titles, descriptions, keywords or hiding from Google (noindex) for one or many posts; waits for approval. A box that has a value changes only with overwrite=true. Title {titleMin}-{titleMax} characters, description {descriptionMin}-{descriptionMax}, at most {keywords} keywords, none shared with another post. Answer in plain words, never field names.",
  "ai.action_redirect_edit_name": "Create and change redirects",
- "ai.action_redirect_edit": "Propose redirects (waits for approval): create from sources and target (broken 404 addresses included), or by id change the target, the code, or turn it on or off. Only use targets that exist.",
+ "ai.action_redirect_edit": "Propose redirects (waits for approval): create from sources and target (broken 404 addresses included), or by id change the target, the code, or turn it on or off. When the user names the target, propose it right away: the server checks the address. Look for a target only when they did not say.",
  "ai.action_title_template_name": "Title and description patterns",
  "ai.action_title_template": "Propose the SEO title or description pattern for a whole content type (waits for approval). Variables: %title% %sitename% %sep% %excerpt% %category% %currentyear%. A title pattern needs %title%."
 }

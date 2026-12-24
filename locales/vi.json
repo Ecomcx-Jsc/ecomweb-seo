@@ -1115,7 +1115,7 @@
  "ai.action_seo_edit_name": "Sửa tiêu đề, mô tả, từ khoá SEO",
  "ai.action_seo_edit": "Đề xuất tiêu đề SEO, mô tả, từ khoá hoặc ẩn khỏi Google (noindex) cho một hay nhiều bài; chờ duyệt. Ô đang có chỉ đổi khi overwrite=true. Tiêu đề {titleMin}-{titleMax} ký tự, mô tả {descriptionMin}-{descriptionMax}, tối đa {keywords} từ khoá, không trùng bài khác. Trả lời bằng lời thường, không nhắc tên trường.",
  "ai.action_redirect_edit_name": "Tạo và sửa chuyển hướng",
- "ai.action_redirect_edit": "Đề xuất chuyển hướng (chờ duyệt): tạo từ sources và target (kể cả đường dẫn đang lỗi 404), hoặc theo id để đổi đích, mã, bật hay tắt. Chỉ dùng đích có thật.",
+ "ai.action_redirect_edit": "Đề xuất chuyển hướng (chờ duyệt): tạo từ sources và target (kể cả đường dẫn đang lỗi 404), hoặc theo id để đổi đích, mã, bật hay tắt. Đích do người dùng nêu thì đề xuất ngay, máy chủ tự kiểm địa chỉ; chỉ tự tìm đích khi họ chưa nói.",
  "ai.action_title_template_name": "Mẫu tiêu đề và mô tả",
  "ai.action_title_template": "Đề xuất mẫu tiêu đề hoặc mô tả SEO cho cả một loại nội dung (chờ duyệt). Biến: %title% %sitename% %sep% %excerpt% %category% %currentyear%. Mẫu tiêu đề phải có %title%."
 }
