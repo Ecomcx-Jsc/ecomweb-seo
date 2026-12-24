@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Data.Common;
 using System.Text.RegularExpressions;
 using Cms.Plugin.Sdk;
 using Cms.Plugin.Sdk.Contracts;
@@ -108,16 +109,15 @@ public static partial class Monitor404
                     lock (entry) { entry.Flushed = true; batch.Add((key, entry)); }
             var cleanup = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - Interlocked.Read(ref _lastCleanup) > 3_600_000 || _lastCleanup == 0;
             if (batch.Count == 0 && !cleanup) return;
-            await using var conn = await db.OpenAsync(ct);
-            if (batch.Count > 0)
-                await Db.ExecAsync(conn, $"""
-                    insert into {Table} (uri, hits, referer, user_agent, ip, first_seen, last_seen)
-                    select * from unnest(@u::text[], @h::bigint[], @r::text[], @ua::text[], @ip::text[], @f::timestamptz[], @l::timestamptz[])
-                    on conflict (uri) do update set hits = {Table}.hits + excluded.hits, last_seen = greatest({Table}.last_seen, excluded.last_seen),
-                        referer = coalesce(excluded.referer, {Table}.referer), user_agent = coalesce(excluded.user_agent, {Table}.user_agent), ip = coalesce(excluded.ip, {Table}.ip)
-                    """, ct, ("u", batch.Select(b => b.Uri).ToArray()), ("h", batch.Select(b => b.Hit.Hits).ToArray()),
-                    ("r", batch.Select(b => b.Hit.Referer).ToArray()), ("ua", batch.Select(b => b.Hit.UserAgent).ToArray()),
-                    ("ip", batch.Select(b => b.Hit.Ip).ToArray()), ("f", batch.Select(b => b.Hit.First).ToArray()), ("l", batch.Select(b => b.Hit.Last).ToArray()));
+            DbConnection conn;
+            try
+            {
+                conn = await db.OpenAsync(ct);
+                if (batch.Count > 0) await WriteAsync(conn, batch, ct);
+            }
+            // Ghi không được (mất kết nối, cơ sở dữ liệu chỉ đọc…): trả lượt đếm về bộ nhớ cho đợt sau
+            catch { Restore(batch); throw; }
+            await using var opened = conn;
             if (!cleanup) return;
             Interlocked.Exchange(ref _lastCleanup, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             var cfg = (await SeoSettings.LoadAsync(options, ct))["monitor404"];
@@ -128,6 +128,33 @@ public static partial class Monitor404
             await Db.ExecAsync(conn, $"delete from {Table} where id in (select id from {Table} order by last_seen desc offset @l)", ct, ("l", limit));
         }
         finally { FlushGate.Release(); }
+    }
+
+    private static async Task WriteAsync(DbConnection conn, List<(string Uri, Pending Hit)> batch, CancellationToken ct) =>
+        await Db.ExecAsync(conn, $"""
+                    insert into {Table} (uri, hits, referer, user_agent, ip, first_seen, last_seen)
+                    select * from unnest(@u::text[], @h::bigint[], @r::text[], @ua::text[], @ip::text[], @f::timestamptz[], @l::timestamptz[])
+                    on conflict (uri) do update set hits = {Table}.hits + excluded.hits, last_seen = greatest({Table}.last_seen, excluded.last_seen),
+                        referer = coalesce(excluded.referer, {Table}.referer), user_agent = coalesce(excluded.user_agent, {Table}.user_agent), ip = coalesce(excluded.ip, {Table}.ip)
+                    """, ct, ("u", batch.Select(b => b.Uri).ToArray()), ("h", batch.Select(b => b.Hit.Hits).ToArray()),
+                    ("r", batch.Select(b => b.Hit.Referer).ToArray()), ("ua", batch.Select(b => b.Hit.UserAgent).ToArray()),
+                    ("ip", batch.Select(b => b.Hit.Ip).ToArray()), ("f", batch.Select(b => b.Hit.First).ToArray()), ("l", batch.Select(b => b.Hit.Last).ToArray()));
+
+    private static void Restore(List<(string Uri, Pending Hit)> batch)
+    {
+        foreach (var (uri, lost) in batch)
+        {
+            var entry = Buffer.GetOrAdd(uri, _ => new Pending { First = lost.First, Last = lost.Last });
+            lock (entry)
+            {
+                entry.Hits += lost.Hits;
+                if (lost.First < entry.First) entry.First = lost.First;
+                if (lost.Last > entry.Last) entry.Last = lost.Last;
+                entry.Referer ??= lost.Referer;
+                entry.UserAgent ??= lost.UserAgent;
+                entry.Ip ??= lost.Ip;
+            }
+        }
     }
 
     internal static void ForceCleanup() => Interlocked.Exchange(ref _lastCleanup, 0);

@@ -178,4 +178,20 @@ public partial class PluginApiTests
         Assert.Equal(2, found["total"]!.GetValue<int>());
         Monitor404.DiscardPending();
     }
+
+    [PostgresFact]
+    public async Task NotFoundHitsSurviveAWriteThatFails()
+    {
+        await using var host = await AiHostAsync();
+        Monitor404.DiscardPending();
+        Monitor404.Record("/kept", null, null, null, false, () => Task.CompletedTask);
+        await host.SqlAsync("alter table ecx_seo_404 rename to away");
+        await Assert.ThrowsAnyAsync<Exception>(() => Monitor404.FlushAsync(host.Db, host.Options, CancellationToken.None));
+        await host.SqlAsync("alter table away rename to ecx_seo_404");
+        Monitor404.Record("/kept", null, null, null, false, () => Task.CompletedTask);
+        await Monitor404.FlushAsync(host.Db, host.Options, CancellationToken.None);
+        using var editor = host.Client("editor");
+        var list = (await editor.GetFromJsonAsync<JsonObject>("/ai/not-found"))!;
+        Assert.Equal(2, list["items"]![0]!["hits"]!.GetValue<long>());
+    }
 }
