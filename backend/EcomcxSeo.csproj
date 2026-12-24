@@ -11,9 +11,17 @@
   <ItemGroup>
     <InternalsVisibleTo Include="EcomcxSeo.Tests" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
-    <PackageReference Include="Ecomweb.Plugin.Sdk" Version="1.19.0">
+    <PackageReference Include="Ecomweb.Plugin.Sdk" Version="1.19.0" Condition="'$(EcomwebAiSdk)' == ''">
       <Private>false</Private>
       <ExcludeAssets>runtime</ExcludeAssets>
     </PackageReference>
+  </ItemGroup>
+  <!-- Việc đề xuất của AI (AiChanges.cs) cần Cms.Plugin.Sdk.Ai, chưa có trong gói SDK đã phát hành và core chưa cho
+       plugin đăng ký. Mặc định không đưa vào gói. Kiểm thử: -p:EcomwebAiSdk=<đường dẫn Cms.Plugin.Sdk.dll bản có Ai> -->
+  <ItemGroup Condition="'$(EcomwebAiSdk)' == ''">
+    <Compile Remove="AiChanges.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(EcomwebAiSdk)' != ''">
+    <Reference Include="Cms.Plugin.Sdk" HintPath="$(EcomwebAiSdk)" />
   </ItemGroup>
 </Project>
