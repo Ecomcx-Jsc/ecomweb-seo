@@ -19,7 +19,7 @@ internal static partial class AiViews
     private static readonly string[] AllStatuses = ["publish", "draft", "pending", "private", "scheduled"];
     private const string BulkScreen = "/admin/ecx-seo/bulk";
 
-    [GeneratedRegex(@"\.(php\d?|asp|aspx|env|git|sql|ini|bak|zip|tar|gz)($|/)|/(wp-|xmlrpc|phpmyadmin|\.well-known/)|/\.[a-z]", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\.(php\d?|asp|aspx|sql|ini|bak|zip|tar|gz)($|/)|/(wp-|xmlrpc|phpmyadmin|\.well-known/)|/\.[a-z]", RegexOptions.IgnoreCase)]
     private static partial Regex Probe();
 
     // ------------------------------------------------------------------ nạp dữ liệu
