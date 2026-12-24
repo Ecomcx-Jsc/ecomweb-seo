@@ -1,17 +1,17 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using Cms.Plugin.Sdk;
+using Cms.Plugin.Sdk.Ai;
+using Cms.Plugin.Sdk.Localization;
 using Cms.Plugin.Sdk.Services;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace EcomcxSeo;
 
 /// <summary>
-/// Việc đọc cho trợ lý AI: trợ lý chung của CMS tìm và xem các địa chỉ GET này qua core.plugin-functions (chỉ đọc,
-/// bằng phiên đăng nhập của người hỏi, cơ sở dữ liệu chỉ đọc) nên không việc nào ở đây được ghi.
-/// Quyền giống nút tương ứng: bài viết theo đúng quy tắc của trang Sửa hàng loạt, 404 và chuyển hướng theo quyền riêng.
+/// Việc đọc của trợ lý AI. Chỉ đọc, quyền giống nút tương ứng: bài viết theo đúng quy tắc của trang Sửa hàng loạt,
+/// 404 và chuyển hướng theo quyền riêng. Tên "404-list" / "redirects-list" trùng quy ước của core để chat không thấy
+/// thêm danh sách cùng nội dung do nó tự quét từ địa chỉ của màn hình.
 /// </summary>
 internal static partial class AiViews
 {
@@ -21,31 +21,6 @@ internal static partial class AiViews
 
     [GeneratedRegex(@"\.(php\d?|asp|aspx|env|git|sql|ini|bak|zip|tar|gz)($|/)|/(wp-|xmlrpc|phpmyadmin|\.well-known/)|/\.[a-z]", RegexOptions.IgnoreCase)]
     private static partial Regex Probe();
-
-    public static void Map(IEndpointRouteBuilder r)
-    {
-        r.MapGet("/ai/overview", Overview).RequireCapability(Caps.Edit)
-            .WithSummary("Website đang vướng gì về SEO: tổng quan sức khoẻ SEO (SEO health overview)")
-            .WithDescription("Đếm bài thiếu tiêu đề, mô tả, từ khoá, điểm thấp, trùng, noindex. Count SEO problems.");
-        r.MapGet("/ai/issues", Issues).RequireCapability(Caps.Edit)
-            .WithSummary("Bài nào chưa có mô tả, tiêu đề, từ khoá; điểm thấp, quá dài, quá ngắn, trùng, noindex")
-            .WithDescription("issue=no_title|no_description|no_keyword|low_score|unscored|title_long|title_short|description_long|description_short|duplicate_title|duplicate_description|duplicate_keyword|noindex|all");
-        r.MapGet("/ai/post", Post).RequireCapability(Caps.Edit)
-            .WithSummary("Vì sao bài này điểm SEO thấp; bài hiện ra sao trên Google (post SEO score detail)")
-            .WithDescription("id = mã bài, hoặc q = một phần tiêu đề. Trả điểm, tiêu chí chưa đạt, tiêu đề và mô tả đang khai cho Google.");
-        r.MapGet("/ai/conflicts", Conflicts).RequireCapability(Caps.Edit)
-            .WithSummary("Bài nào đang tranh nhau từ khoá, trùng tiêu đề, trùng mô tả (keyword cannibalization)")
-            .WithDescription("kind=keyword|title|description. Nhóm bài trùng nhau theo từng ngôn ngữ.");
-        r.MapGet("/ai/links", Links).RequireCapability(Caps.Edit)
-            .WithSummary("Gợi ý liên kết nội bộ cho một bài (internal link suggestions)")
-            .WithDescription("id = mã bài, hoặc q = một phần tiêu đề. Cụm chữ có thật trong bài trùng tiêu đề, từ khoá bài khác.");
-        r.MapGet("/ai/not-found", NotFound).RequireCapability(Caps.Monitor404)
-            .WithSummary("Trang 404 nhiều lượt, đường dẫn hỏng cần chuyển hướng (top 404 pages)")
-            .WithDescription("Đường dẫn không tồn tại, số lượt, trang dẫn tới. probe=true là đường dẫn do bot dò, nên bỏ qua.");
-        r.MapGet("/ai/redirects", RedirectList).RequireCapability(Caps.Redirects)
-            .WithSummary("Danh sách chuyển hướng, tìm quy tắc, vòng lặp và chuỗi chuyển hướng (redirect loops)")
-            .WithDescription("search = đường dẫn cần tìm. problems liệt kê vòng lặp (loop) và chuỗi nhiều bước (chain).");
-    }
 
     // ------------------------------------------------------------------ nạp dữ liệu
 
@@ -123,22 +98,29 @@ internal static partial class AiViews
     }
 
     private static int PageCount(int total) => Math.Max(1, (int)Math.Ceiling(total / (double)PageSize));
-    private static IResult Invalid(string title) => Results.Json(new { title }, statusCode: 422);
+
+    private static string Say(string key, object? args = null) => Text.Render(Text.T(key, args));
+    private static JsonObject Fail(string problem, string key) => new() { ["problem"] = problem, ["message"] = Say(key) };
+    private static JsonObject Denied() => Fail("denied", "ecomcx-seo:ai.denied");
+    private static JsonObject Missing() => Fail("not_found", "ecomcx-seo:ai.post_not_found");
+    private static JsonObject Json(object value) => (JsonObject)JsonSerializer.SerializeToNode(value, JsonSerializerOptions.Web)!;
+    private static JsonObject IssueLabels() => new(SeoAudit.Codes.Select(c => KeyValuePair.Create(c, (JsonNode?)Say($"ecomcx-seo:ai.issue_{c}"))));
 
     // ------------------------------------------------------------------ các việc đọc
 
-    private static async Task<IResult> Overview(string? locale, IDbConnectionFactory db, IOptionStore options, ICurrentUser user, CancellationToken ct)
+    private static async Task<JsonObject> Overview(string? locale, IDbConnectionFactory db, IOptionStore options, ICurrentUser user, CancellationToken ct)
     {
-        if (await ScanAsync(null, "publish", locale, db, options, user, ct) is not { } data) return Results.Forbid();
+        if (await ScanAsync(null, "publish", locale, db, options, user, ct) is not { } data) return Denied();
         var issues = SeoAudit.Classify(data.Posts, data.Settings, data.Shown);
         var result = new JsonObject
         {
             ["totalPosts"] = data.Posts.Count,
+            ["labels"] = IssueLabels(),
             ["truncated"] = data.Posts.Count == ScanLimit,
             ["counts"] = new JsonObject(SeoAudit.Codes.Select(c => KeyValuePair.Create(c, (JsonNode?)issues.Values.Count(v => v.Contains(c))))),
-            ["byType"] = new JsonObject(data.Posts.GroupBy(p => p.Type).Select(g => KeyValuePair.Create(g.Key, (JsonNode?)g.Count()))),
-            ["howToFix"] = $"Danh sách từng loại: /ai/issues?issue=…  Sửa hàng loạt tại {BulkScreen}",
-            ["note"] = "Chỉ tính bài đã đăng. Điểm và giới hạn độ dài là cách tính của plugin, không phải của Google.",
+            ["byType"] = new JsonArray([.. data.Posts.GroupBy(p => p.Type).Select(g => (JsonNode)new JsonObject { ["type"] = g.Key, ["count"] = g.Count() })]),
+            ["fixAt"] = BulkScreen,
+            ["note"] = Say("ecomcx-seo:ai.overview_note"),
         };
         if (user.Can(Caps.Monitor404) || user.Can(Caps.Redirects))
         {
@@ -146,23 +128,23 @@ internal static partial class AiViews
             if (user.Can(Caps.Monitor404)) result["notFoundUrls"] = await Db.ScalarAsync<long>(conn, $"select count(*) from {Monitor404.Table}", ct);
             if (user.Can(Caps.Redirects)) result["redirects"] = await Db.ScalarAsync<long>(conn, $"select count(*) from {Redirects.Table} where status = 'active'", ct);
         }
-        return Results.Ok(result);
+        return result;
     }
 
-    private static async Task<IResult> Issues(string? issue, string? type, string? locale, string? status, string? search, int? page,
+    private static async Task<JsonObject> Issues(string? issue, string? type, string? locale, string? status, string? search, int? page,
         IDbConnectionFactory db, IOptionStore options, ICurrentUser user, CancellationToken ct)
     {
         var code = string.IsNullOrWhiteSpace(issue) ? "all" : issue.Trim();
-        if (code != "all" && !SeoAudit.Codes.Contains(code)) return Invalid("issue: " + string.Join("|", SeoAudit.Codes) + "|all");
-        if (await ScanAsync(type, status, locale, db, options, user, ct) is not { } data) return Results.Forbid();
+        if (code != "all" && !SeoAudit.Codes.Contains(code)) return Fail("bad_issue", "ecomcx-seo:ai.bad_issue");
+        if (await ScanAsync(type, status, locale, db, options, user, ct) is not { } data) return Denied();
         var issues = SeoAudit.Classify(data.Posts, data.Settings, data.Shown);
         var term = (search ?? "").Trim();
         var matching = data.Posts.Where(p => (code == "all" || issues[p.Id].Contains(code))
             && (term.Length == 0 || p.Title.Contains(term, StringComparison.OrdinalIgnoreCase))).ToList();
         var current = Math.Clamp(page ?? 1, 1, 1000);
-        return Results.Ok(new
+        return Json(new
         {
-            issue = code, total = matching.Count, page = current, totalPages = PageCount(matching.Count),
+            issue = code, labels = IssueLabels(), total = matching.Count, page = current, totalPages = PageCount(matching.Count),
             truncated = data.Posts.Count == ScanLimit,
             items = matching.Skip((current - 1) * PageSize).Take(PageSize).Select(p => Row(p, issues[p.Id])),
             fixAt = code switch { "no_description" => BulkScreen + "?filter=noDescription", "no_keyword" => BulkScreen + "?filter=noKeyword", "low_score" => BulkScreen + "?filter=low", _ => BulkScreen },
@@ -170,33 +152,33 @@ internal static partial class AiViews
     }
 
     /// <summary>Tìm một bài theo mã hoặc một phần tiêu đề; nhiều bài khớp thì trả danh sách để hỏi lại.</summary>
-    private static async Task<(IResult? Other, SeoPost? Post, JsonNode? Content)> FindAsync(long? id, string? q,
+    private static async Task<(JsonObject? Other, SeoPost? Post, JsonNode? Content)> FindAsync(long? id, string? q,
         System.Data.Common.DbConnection conn, JsonObject settings, ICurrentUser user, CancellationToken ct)
     {
-        if (Visible(user, KnownTypes(settings)) is not { } visible) return (Results.Forbid(), null, null);
+        if (Visible(user, KnownTypes(settings)) is not { } visible) return (Denied(), null, null);
         if (id is null)
         {
             var term = (q ?? "").Trim();
-            if (term.Length == 0) return (Invalid("id hoặc q"), null, null);
+            if (term.Length == 0) return (Fail("need_post", "ecomcx-seo:ai.need_post"), null, null);
             var like = "%" + term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
             var matches = await Db.QueryAsync(conn, $"""
                 select id, title from posts where {visible.Sql} and status = any(@statuses) and title ilike @like escape '\'
                 order by (lower(title) = lower(@q)) desc, updated_at desc limit 10
                 """, r => (Id: r.GetInt64(0), Title: r.GetString(1)), ct, [.. visible.Args, ("statuses", AllStatuses), ("like", like), ("q", term)]);
-            if (matches.Count == 0) return (Results.NotFound(), null, null);
+            if (matches.Count == 0) return (Missing(), null, null);
             if (matches.Count > 1 && !string.Equals(matches[0].Title, term, StringComparison.OrdinalIgnoreCase))
-                return (Results.Ok(new { ask = "Nhiều bài khớp, hãy chọn một", matches = matches.Select(m => new { id = m.Id, title = m.Title }) }), null, null);
+                return (Json(new { ask = Say("ecomcx-seo:ai.pick_one"), matches = matches.Select(m => new { id = m.Id, title = m.Title }) }), null, null);
             id = matches[0].Id;
         }
         var rows = await Db.QueryAsync(conn, $"""
             select {Columns("coalesce(content_text, '')")}, content::text from posts
             where id = @id and status = any(@statuses) and {visible.Sql}
             """, r => (Post: Read(r), Content: r.Str(12)), ct, [.. visible.Args, ("id", id.Value), ("statuses", AllStatuses)]);
-        return rows.Count == 0 ? (Results.NotFound(), null, null)
+        return rows.Count == 0 ? (Missing(), null, null)
             : (null, rows[0].Post, rows[0].Content is { } json ? JsonNode.Parse(json) : null);
     }
 
-    private static async Task<IResult> Post(long? id, string? q, IDbConnectionFactory db, IOptionStore options, ICurrentUser user, CancellationToken ct)
+    private static async Task<JsonObject> Post(long? id, string? q, IDbConnectionFactory db, IOptionStore options, ICurrentUser user, CancellationToken ct)
     {
         var settings = await SeoSettings.LoadAsync(options, ct);
         await using var conn = await db.OpenAsync(ct);
@@ -209,27 +191,27 @@ internal static partial class AiViews
             ct, ("id", post.Id), ("kw", post.Keyword)) > 0;
         var score = Scoring.Analyze(new(post.Keyword, shown.Title, shown.Description, post.Slug, content,
             await IndexNow.SiteUrlAsync(options, ct), usedByOther, SeoSettings.Bool(settings["modules"]?["linkCounter"], true)));
-        return Results.Ok(new
+        return Json(new
         {
             id = post.Id, title = post.Title, type = post.Type, locale = post.Locale, status = post.Status, slug = post.Slug,
             updatedAt = post.UpdatedAt, edit = $"/admin/posts/{post.Id}",
             score = score.Score, storedScore = post.Score, words = score.WordCount,
-            scoreNote = "Điểm là cách tính của plugin, không phải thuật toán của Google.",
+            scoreNote = Say("ecomcx-seo:ai.score_note"),
             saved = new { seoTitle = post.SeoTitle, description = post.Description, keywords = post.Keywords, noindex = SeoSettings.PostNoindex(settings, post.Type, post.Seo, post.HasPassword) },
-            shown = new { title = shown.Title, description = shown.Description, approximate = shown.Approximate, note = "Website khai giá trị này; Google có thể viết lại khi hiển thị." },
+            shown = new { title = shown.Title, description = shown.Description, approximate = shown.Approximate, note = Say("ecomcx-seo:ai.shown_note") },
             failed = score.Checks.Where(c => c.Status != "pass").OrderByDescending(c => c.Status == "fail").ThenByDescending(c => c.Weight)
                 .Select(c => new { id = c.Id, status = c.Status, weight = c.Weight, why = Scoring.Why(c) }),
         });
     }
 
-    private static async Task<IResult> Conflicts(string? kind, string? type, string? locale, int? page,
+    private static async Task<JsonObject> Conflicts(string? kind, string? type, string? locale, int? page,
         IDbConnectionFactory db, IOptionStore options, ICurrentUser user, CancellationToken ct)
     {
         var what = kind is "title" or "description" ? kind : "keyword";
-        if (await ScanAsync(type, "publish", locale, db, options, user, ct) is not { } data) return Results.Forbid();
+        if (await ScanAsync(type, "publish", locale, db, options, user, ct) is not { } data) return Denied();
         var groups = SeoAudit.Duplicates(data.Posts, what, data.Shown);
         var current = Math.Clamp(page ?? 1, 1, 1000);
-        return Results.Ok(new
+        return Json(new
         {
             kind = what, total = groups.Count, page = current, totalPages = PageCount(groups.Count),
             items = groups.Skip((current - 1) * PageSize).Take(PageSize).Select(g => new
@@ -240,7 +222,7 @@ internal static partial class AiViews
         });
     }
 
-    private static async Task<IResult> Links(long? id, string? q, IDbConnectionFactory db, IOptionStore options, ICurrentUser user,
+    private static async Task<JsonObject> Links(long? id, string? q, IDbConnectionFactory db, IOptionStore options, ICurrentUser user,
         IContentReader contents, CancellationToken ct)
     {
         var settings = await SeoSettings.LoadAsync(options, ct);
@@ -263,10 +245,10 @@ internal static partial class AiViews
                 ["anchor"] = anchor, ["sentence"] = sentence,
             });
         }
-        return Results.Ok(new { id = post.Id, title = post.Title, total = found.Count, items, edit = $"/admin/posts/{post.Id}" });
+        return Json(new { id = post.Id, title = post.Title, total = found.Count, items, edit = $"/admin/posts/{post.Id}" });
     }
 
-    private static async Task<IResult> NotFound(string? search, int? page, IDbConnectionFactory db, CancellationToken ct)
+    private static async Task<JsonObject> NotFound(string? search, int? page, IDbConnectionFactory db, CancellationToken ct)
     {
         await using var conn = await db.OpenAsync(ct);
         var current = Math.Clamp(page ?? 1, 1, 1000);
@@ -277,10 +259,10 @@ internal static partial class AiViews
             $"select id, uri, hits, referer, last_seen from {Monitor404.Table} {where} order by hits desc, last_seen desc limit {PageSize} offset @o",
             r => new { id = r.GetInt64(0), uri = r.GetString(1), hits = r.GetInt64(2), referer = r.Str(3), lastSeen = r.GetFieldValue<DateTimeOffset>(4), probe = Probe().IsMatch(r.GetString(1)) },
             ct, [.. args, ("o", (current - 1) * PageSize)]);
-        return Results.Ok(new { total, page = current, totalPages = PageCount((int)total), items, fixAt = "/admin/ecx-seo/404" });
+        return Json(new { total, page = current, totalPages = PageCount((int)total), items, fixAt = "/admin/ecx-seo/404" });
     }
 
-    private static async Task<IResult> RedirectList(string? search, int? page, IDbConnectionFactory db, IOptionStore options, CancellationToken ct)
+    private static async Task<JsonObject> RedirectList(string? search, int? page, IDbConnectionFactory db, IOptionStore options, CancellationToken ct)
     {
         await using var conn = await db.OpenAsync(ct);
         var rows = await Redirects.ReadRowsAsync(conn, ct);
@@ -290,7 +272,7 @@ internal static partial class AiViews
             .OrderByDescending(r => r.UpdatedAt).ThenBy(r => r.Id).ToList();
         var problems = RedirectProblems(rows, await Redirects.SiteAsync(options, ct));
         var current = Math.Clamp(page ?? 1, 1, 1000);
-        return Results.Ok(new
+        return Json(new
         {
             total = matching.Count, page = current, totalPages = PageCount(matching.Count),
             items = matching.Skip((current - 1) * PageSize).Take(PageSize).Select(r => new
@@ -299,7 +281,7 @@ internal static partial class AiViews
                 target = r.Target, type = r.Type, status = r.Status, hits = r.Hits,
             }),
             problemCount = problems.Count,
-            problems = problems.Take(30).Select(p => new { id = p.Id, problem = p.Problem, path = p.Path }),
+            problems = problems.Take(30).Select(p => new { id = p.Id, problem = p.Problem, meaning = Say($"ecomcx-seo:ai.redirect_{p.Problem}"), path = p.Path }),
             fixAt = "/admin/ecx-seo/redirects",
         });
     }

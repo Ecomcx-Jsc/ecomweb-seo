@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Cms.Plugin.Sdk.Ai;
 using Cms.Plugin.Sdk.Contracts;
 using Cms.Plugin.Sdk.Hooks;
+using Cms.Plugin.Sdk.Localization;
 using Cms.Plugin.Sdk.Services;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,11 +12,6 @@ namespace EcomcxSeo;
 /// <summary>
 /// Việc đề xuất của AI: đổi ô SEO, chuyển hướng, mẫu tiêu đề. Việc chỉ trả mục chờ duyệt; ghi là việc của loại thay đổi
 /// khi người dùng bấm áp dụng, và hoàn tác được.
-///
-/// CHƯA ĐƯA VÀO GÓI (xem EcomcxSeo.csproj, EcomwebAiSdk) VÀ CHƯA ĐĂNG KÝ: gói SDK đã phát hành chưa có Cms.Plugin.Sdk.Ai;
-/// core hiện đăng ký IAiAction / IAiChangeKind trước khi nạp plugin và không cho plugin thêm vào
-/// (Cms.Extensions PluginServices.ExtensionPoints) — đăng ký bây giờ làm CMS tắt cả plugin. Khi core mở hai giao diện đó,
-/// gọi <see cref="AddTo"/> trong EcomcxSeoPlugin.ConfigureServices và nâng phiên bản CMS tối thiểu ở plugin.json.
 /// </summary>
 internal static class AiChanges
 {
@@ -36,12 +32,21 @@ internal static class AiChanges
     internal static long? Number(JsonNode? n) => long.TryParse(n?.ToString(), out var l) ? l : null;
     internal static bool? Flag(JsonNode? n) => n is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;
 
+    /// <summary>Chữ trả cho AI đọc: dịch ngay theo ngôn ngữ người hỏi.</summary>
+    internal static string Say(string token) => Cms.Plugin.Sdk.Localization.Text.Render(token);
+
     internal static AiActionResult Result(List<AiChangeItem> changes, JsonArray rejected, JsonArray skipped, JsonArray? warnings = null) =>
         new(new JsonObject
         {
             ["proposed"] = changes.Count, ["rejected"] = rejected, ["skipped"] = skipped, ["warnings"] = warnings ?? new JsonArray(),
-            ["note"] = "Chưa ghi gì. Các mục đề xuất chờ người dùng duyệt.",
+            ["note"] = Say(Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.nothing_written")),
         }, changes.Count > 0 ? changes : null);
+
+    private const string Row = """{"type":"array","items":{"type":"object","properties":{"postId":{"type":"integer"},"item":{"type":"integer"},"field":{"type":"string"},"why":{"type":"string"}}}}""";
+    internal static JsonObject WriteOutput => Schema("""
+        {"type":"object","properties":{"proposed":{"type":"integer"},"note":{"type":"string"},"rejected":ROW,"skipped":ROW,"warnings":ROW,
+          "current":{"type":"object","properties":{"title":{"type":"string"},"description":{"type":"string"}}}}}
+        """.Replace("ROW", Row));
 }
 
 /// <summary>ecomcx-seo.seo-edit: tiêu đề, mô tả, từ khoá, noindex cho một hoặc nhiều bài.</summary>
@@ -50,8 +55,9 @@ internal sealed partial class SeoEditAction(IDbConnectionFactory db) : IAiAction
     public const int TitleMin = 15, TitleMax = 65, DescriptionMin = 70, DescriptionMax = 160, KeywordMax = 60, Keywords = 5;
 
     public string Id => "ecomcx-seo.seo-edit";
-    public string Description => "Đề xuất tiêu đề SEO, mô tả, từ khoá hoặc noindex cho bài (chờ duyệt). Ô đang có chỉ đổi khi overwrite=true. "
-        + $"Tiêu đề {TitleMin}-{TitleMax} ký tự, mô tả {DescriptionMin}-{DescriptionMax}, tối đa {Keywords} từ khoá, không trùng bài khác.";
+    public string DisplayName => Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.action_seo_edit_name");
+    public string Description => Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.action_seo_edit",
+        new { titleMin = TitleMin, titleMax = TitleMax, descriptionMin = DescriptionMin, descriptionMax = DescriptionMax, keywords = Keywords });
     public AiRisk Risk => AiRisk.Write;
     public IReadOnlyList<string> Capabilities => [Caps.Edit];
     public JsonObject InputSchema => AiChanges.Schema("""
@@ -61,7 +67,7 @@ internal sealed partial class SeoEditAction(IDbConnectionFactory db) : IAiAction
             "keywords":{"type":"array","items":{"type":"string"}},"noindex":{"type":"boolean"}}}},
           "overwrite":{"type":"boolean"}}}
         """.Replace("MAX", AiChanges.MaxItems.ToString()));
-    public JsonObject OutputSchema => AiChanges.Schema("""{"type":"object"}""");
+    public JsonObject OutputSchema => AiChanges.WriteOutput;
 
     [GeneratedRegex(@"[<>\r\n]")] private static partial Regex Markup();
 
@@ -72,7 +78,7 @@ internal sealed partial class SeoEditAction(IDbConnectionFactory db) : IAiAction
         var ids = items.Select(i => AiChanges.Number(i["postId"]) ?? 0).ToArray();
         var changes = new List<AiChangeItem>();
         JsonArray rejected = [], skipped = [], warnings = [];
-        void Reject(long id, string why) => rejected.Add((JsonNode)new JsonObject { ["postId"] = id, ["why"] = why });
+        void Reject(long id, string why) => rejected.Add((JsonNode)new JsonObject { ["postId"] = id, ["why"] = AiChanges.Say(why) });
 
         await using var conn = await db.OpenAsync(ct);
         var posts = (await Db.QueryAsync(conn,
@@ -90,10 +96,10 @@ internal sealed partial class SeoEditAction(IDbConnectionFactory db) : IAiAction
             var id = AiChanges.Number(item["postId"]) ?? 0;
             if (!posts.TryGetValue(id, out var post) || !PostSeoKind.MayEdit(call.User, post.Type, post.Id, post.Author))
             {
-                Reject(id, "Không tìm thấy bài hoặc bạn không được sửa bài này");
+                Reject(id, Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.post_not_editable"));
                 continue;
             }
-            if (!done.Add(id)) { Reject(id, "Bài bị lặp trong lô"); continue; }
+            if (!done.Add(id)) { Reject(id, Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.post_repeated")); continue; }
             var after = new JsonObject();
             var errors = new List<string>();
             var keyword = SeoSettings.Strings(post.Seo["focusKeywords"]).FirstOrDefault() ?? "";
@@ -101,33 +107,38 @@ internal sealed partial class SeoEditAction(IDbConnectionFactory db) : IAiAction
             if (item["keywords"] is JsonArray list)
             {
                 var words = list.Select(k => AiChanges.Text(k) ?? "").Where(k => k.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-                if (!overwrite && keyword.Length > 0) Skip(id, "focusKeywords");
+                if (!overwrite && keyword.Length > 0) Skip(id, "keywords");
                 else if (words.Count is 0 or > Keywords || words.Any(w => w.Length > KeywordMax || Markup().IsMatch(w)))
-                    errors.Add($"Từ khoá: 1-{Keywords} cụm, mỗi cụm tối đa {KeywordMax} ký tự");
-                else if (await TakenAsync("focusKeywords->>0", words[0])) errors.Add($"Từ khoá chính \"{words[0]}\" đang được bài khác dùng");
+                    errors.Add(Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.keywords_limit", new { count = Keywords, max = KeywordMax }));
+                else if (await TakenAsync("focusKeywords->>0", words[0])) errors.Add(Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.keyword_taken", new { keyword = words[0] }));
                 else { after["focusKeywords"] = new JsonArray([.. words.Select(w => (JsonNode)w)]); keyword = words[0]; }
             }
-            await TextField("title", TitleMin, TitleMax, "Tiêu đề");
-            await TextField("description", DescriptionMin, DescriptionMax, "Mô tả");
+            await TextField("title", TitleMin, TitleMax);
+            await TextField("description", DescriptionMin, DescriptionMax);
             if (AiChanges.Flag(item["noindex"]) is { } noindex && AiChanges.Flag(post.Seo["robots"]?["noindex"]) != noindex) after["noindex"] = noindex;
 
             if (errors.Count > 0) { Reject(id, string.Join("; ", errors)); continue; }
             if (after.Count > 0) changes.Add(new("ecomcx-seo/post-seo", id.ToString(), null, after));
 
-            void Skip(long postId, string field) => skipped.Add((JsonNode)new JsonObject { ["postId"] = postId, ["field"] = field, ["why"] = "Ô đã có giá trị" });
-
-            async Task TextField(string field, int min, int max, string name)
+            void Skip(long postId, string field) => skipped.Add((JsonNode)new JsonObject
             {
+                ["postId"] = postId, ["field"] = AiChanges.Say(Cms.Plugin.Sdk.Localization.Text.T($"ecomcx-seo:ai.field_{field}")),
+                ["why"] = AiChanges.Say(Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.already_set")),
+            });
+
+            async Task TextField(string field, int min, int max)
+            {
+                var name = Cms.Plugin.Sdk.Localization.Text.T($"ecomcx-seo:ai.field_{field}");
                 if (AiChanges.Text(item[field]) is not { Length: > 0 } value) return;
                 if (!overwrite && SeoSettings.Str(post.Seo[field]).Trim().Length > 0) { Skip(id, field); return; }
-                if (value.Length < min || value.Length > max) errors.Add($"{name} dài {value.Length} ký tự, cần {min}-{max}");
-                else if (Markup().IsMatch(value)) errors.Add($"{name} không được chứa thẻ hay xuống dòng");
-                else if (await TakenAsync(field, value)) errors.Add($"{name} trùng với bài khác");
+                if (value.Length < min || value.Length > max) errors.Add(Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.bad_length", new { name, length = value.Length, min, max }));
+                else if (Markup().IsMatch(value)) errors.Add(Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.no_markup", new { name }));
+                else if (await TakenAsync(field, value)) errors.Add(Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.text_taken", new { name }));
                 else
                 {
                     after[field] = value;
                     if (keyword.Length > 0 && !Scoring.Fold(value).Contains(Scoring.Fold(keyword), StringComparison.Ordinal))
-                        warnings.Add((JsonNode)new JsonObject { ["postId"] = id, ["why"] = $"{name} chưa chứa từ khoá \"{keyword}\"" });
+                        warnings.Add((JsonNode)new JsonObject { ["postId"] = id, ["why"] = AiChanges.Say(Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.keyword_missing", new { name, keyword })) });
                 }
             }
 
@@ -160,14 +171,14 @@ internal sealed class PostSeoKind(IContentWriter content) : IAiChangeKind
     public JsonNode Validate(string target, JsonNode? after)
     {
         if (!long.TryParse(target, out _) || after is not JsonObject o || o.Count == 0 || o.Any(p => !Fields.Contains(p.Key)))
-            throw new AiChangeRejectedException("Đề xuất SEO không hợp lệ");
+            throw new AiChangeRejectedException(Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.invalid_proposal"));
         return o.DeepClone();
     }
 
     private async Task<PostDto> LoadAsync(string target, ICurrentUser user, CancellationToken ct)
     {
         var post = long.TryParse(target, out var id) ? await content.GetPostAsync(id, ct) : null;
-        if (post is null) throw new AiChangeRejectedException("Bài không còn tồn tại");
+        if (post is null) throw new AiChangeRejectedException(Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.post_gone"));
         if (!MayEdit(user, post.Type, post.Id, post.AuthorId)) throw new AiChangeForbiddenException();
         return post;
     }
@@ -207,8 +218,8 @@ internal sealed class PostSeoKind(IContentWriter content) : IAiChangeKind
 internal sealed class RedirectEditAction(IDbConnectionFactory db, IOptionStore options) : IAiAction
 {
     public string Id => "ecomcx-seo.redirect-edit";
-    public string Description => "Đề xuất chuyển hướng (chờ duyệt): tạo từ sources + target (kể cả đường dẫn đang lỗi 404), hoặc theo id để đổi đích, mã, bật/tắt. "
-        + "Chỉ dùng đích có thật.";
+    public string DisplayName => Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.action_redirect_edit_name");
+    public string Description => Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.action_redirect_edit");
     public AiRisk Risk => AiRisk.Write;
     public IReadOnlyList<string> Capabilities => [Caps.Redirects];
     public JsonObject InputSchema => AiChanges.Schema("""
@@ -216,17 +227,17 @@ internal sealed class RedirectEditAction(IDbConnectionFactory db, IOptionStore o
           "id":{"type":"integer"},"sources":{"type":"array","items":{"type":"string"}},"target":{"type":"string"},
           "type":{"type":"integer","enum":[301,302,307,308,410,451]},"status":{"type":"string","enum":["active","inactive"]}}}}}}
         """.Replace("MAX", AiChanges.MaxItems.ToString()));
-    public JsonObject OutputSchema => AiChanges.Schema("""{"type":"object"}""");
+    public JsonObject OutputSchema => AiChanges.WriteOutput;
 
     public async Task<AiActionResult> RunAsync(AiActionCall call, CancellationToken ct)
     {
         var items = (call.Input["items"] as JsonArray ?? []).OfType<JsonObject>().Take(AiChanges.MaxItems).ToList();
         var changes = new List<AiChangeItem>();
         JsonArray rejected = [];
-        void Reject(int index, string why) => rejected.Add((JsonNode)new JsonObject { ["item"] = index + 1, ["why"] = why });
+        void Reject(int index, string why) => rejected.Add((JsonNode)new JsonObject { ["item"] = index + 1, ["why"] = AiChanges.Say(why) });
         if (!call.User.Can(Caps.Redirects))
         {
-            Reject(0, "Bạn không có quyền quản lý chuyển hướng");
+            Reject(0, Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.denied"));
             return AiChanges.Result(changes, rejected, []);
         }
         var site = await Redirects.SiteAsync(options, ct);
@@ -240,7 +251,7 @@ internal sealed class RedirectEditAction(IDbConnectionFactory db, IOptionStore o
             var item = items[i];
             var id = AiChanges.Number(item["id"]);
             var old = id is null ? null : rows.FirstOrDefault(r => r.Id == id);
-            if (id is not null && old is null) { Reject(i, "Không có quy tắc này"); continue; }
+            if (id is not null && old is null) { Reject(i, Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.rule_gone")); continue; }
             var sources = item["sources"] is JsonArray a
                 ? a.Select(x => AiChanges.Text(x) ?? "").Where(x => x.Length > 0).Select(x => new RedirectSource(Redirects.Normalize(x))).ToList()
                 : old?.Sources ?? [];
@@ -248,14 +259,14 @@ internal sealed class RedirectEditAction(IDbConnectionFactory db, IOptionStore o
                 AiChanges.Text(item["status"]) ?? old?.Status ?? "active", old?.Notes);
             if (old is null && sources.Any(s => rows.Any(r => r.Status == "active" && r.Sources.Any(o => string.Equals(o.Pattern, s.Pattern, StringComparison.OrdinalIgnoreCase)))))
             {
-                Reject(i, "Đường dẫn này đã có quy tắc; hãy sửa theo id");
+                Reject(i, Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.source_has_rule"));
                 continue;
             }
             var ruleId = old?.Id ?? ++next;
             rules.RemoveAll(r => r.Id == ruleId);
             if (Redirects.Validate(input, rules, site, ruleId) is not null)
             {
-                Reject(i, "Thiếu nguồn hoặc đích, đích không hợp lệ, hoặc tạo vòng lặp chuyển hướng");
+                Reject(i, Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.redirect_invalid"));
                 continue;
             }
             if (input.Status == "active") rules.Add(Redirects.ToRule(ruleId, input));
@@ -279,7 +290,7 @@ internal sealed class RedirectKind(IDbConnectionFactory db, IOptionStore options
 
     private static RedirectInput Input(JsonNode? node)
     {
-        if (node is not JsonObject o || o["sources"] is not JsonArray sources) throw new AiChangeRejectedException("Đề xuất chuyển hướng không hợp lệ");
+        if (node is not JsonObject o || o["sources"] is not JsonArray sources) throw new AiChangeRejectedException(Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.invalid_proposal"));
         return new(sources.Select(s => new RedirectSource(AiChanges.Text(s?["pattern"]) ?? "", AiChanges.Text(s?["comparison"]) ?? "exact",
                 AiChanges.Flag(s?["ignoreCase"]) ?? true)).ToList(),
             AiChanges.Text(o["target"]), (int)(AiChanges.Number(o["type"]) ?? 301), AiChanges.Text(o["status"]) ?? "active");
@@ -289,7 +300,7 @@ internal sealed class RedirectKind(IDbConnectionFactory db, IOptionStore options
 
     public JsonNode Validate(string target, JsonNode? after)
     {
-        if (!IsNew(target) && !long.TryParse(target, out _)) throw new AiChangeRejectedException("Đề xuất chuyển hướng không hợp lệ");
+        if (!IsNew(target) && !long.TryParse(target, out _)) throw new AiChangeRejectedException(Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.invalid_proposal"));
         return Json(Input(after));
     }
 
@@ -301,7 +312,7 @@ internal sealed class RedirectKind(IDbConnectionFactory db, IOptionStore options
         if (IsNew(target)) return (new JsonObject(), label);
         await using var conn = await db.OpenAsync(ct);
         var row = (await Redirects.ReadRowsAsync(conn, ct)).FirstOrDefault(r => r.Id.ToString() == target)
-            ?? throw new AiChangeRejectedException("Quy tắc không còn tồn tại");
+            ?? throw new AiChangeRejectedException(Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.rule_gone"));
         return (Json(new(row.Sources, row.Target, row.Type, row.Status)), label);
     }
 
@@ -328,12 +339,12 @@ internal sealed class RedirectKind(IDbConnectionFactory db, IOptionStore options
         var rows = await Redirects.ReadRowsAsync(conn, ct);
         var id = IsNew(target) ? long.MaxValue : long.Parse(target);
         if (Redirects.Validate(input, Redirects.ActiveRules(rows), site, id) is not null)
-            throw new AiChangeRejectedException("Chuyển hướng không hợp lệ hoặc tạo vòng lặp");
+            throw new AiChangeRejectedException(Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.redirect_invalid"));
         JsonObject before;
         if (IsNew(target)) before = new() { ["createdId"] = await Redirects.InsertAsync(conn, input, ct) };
         else
         {
-            var row = rows.FirstOrDefault(r => r.Id == id) ?? throw new AiChangeRejectedException("Quy tắc không còn tồn tại");
+            var row = rows.FirstOrDefault(r => r.Id == id) ?? throw new AiChangeRejectedException(Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.rule_gone"));
             before = Json(new(row.Sources, row.Target, row.Type, row.Status));
             await Db.ExecAsync(conn, $"update {Redirects.Table} set sources = @s::jsonb, target = @t, type = @ty, status = @st, updated_at = now() where id = @id", ct,
                 ("s", System.Text.Json.JsonSerializer.Serialize(input.Sources, SeoSettings.Json)),
@@ -354,25 +365,25 @@ internal sealed partial class TitleTemplateAction(IOptionStore options) : IAiAct
         "date", "modified", "currentyear", "currentmonth", "currentdate", "page", "id", "name", "post_type"];
 
     public string Id => "ecomcx-seo.title-template";
-    public string Description => "Đề xuất mẫu tiêu đề/mô tả SEO cho một loại nội dung (chờ duyệt). Biến: %title% %sitename% %sep% %excerpt% %category% %currentyear%. "
-        + "Mẫu tiêu đề phải có %title%.";
+    public string DisplayName => Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.action_title_template_name");
+    public string Description => Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.action_title_template");
     public AiRisk Risk => AiRisk.Write;
     public IReadOnlyList<string> Capabilities => [Caps.Settings];
     public JsonObject InputSchema => AiChanges.Schema("""
         {"type":"object","required":["type"],"properties":{"type":{"type":"string"},"title":{"type":"string"},"description":{"type":"string"}}}
         """);
-    public JsonObject OutputSchema => AiChanges.Schema("""{"type":"object"}""");
+    public JsonObject OutputSchema => AiChanges.WriteOutput;
 
     internal static string? Problem(string type, JsonObject values)
     {
-        if (!TypeName().IsMatch(type)) return "Loại nội dung không hợp lệ";
+        if (!TypeName().IsMatch(type)) return Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.bad_type");
         foreach (var (field, node) in values)
         {
             var value = AiChanges.Text(node) ?? "";
-            if (value.Length > 200) return "Mẫu dài quá 200 ký tự";
-            if (Variable().Matches(value).Any(m => !Known.Contains(m.Groups[1].Value.ToLowerInvariant()))) return "Mẫu dùng biến không tồn tại";
+            if (value.Length > 200) return Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.template_too_long");
+            if (Variable().Matches(value).Any(m => !Known.Contains(m.Groups[1].Value.ToLowerInvariant()))) return Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.unknown_variable");
             if (field == "title" && value.Length > 0 && !value.Contains("%title%", StringComparison.OrdinalIgnoreCase))
-                return "Mẫu tiêu đề phải có %title% để mỗi bài một tiêu đề";
+                return Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.template_needs_title");
         }
         return null;
     }
@@ -383,12 +394,13 @@ internal sealed partial class TitleTemplateAction(IOptionStore options) : IAiAct
         var values = new JsonObject();
         foreach (var field in new[] { "title", "description" })
             if (AiChanges.Text(call.Input[field]) is { Length: > 0 } v) values[field] = v;
-        var problem = !call.User.Can(Caps.Settings) ? "Bạn không có quyền đổi cài đặt SEO"
-            : values.Count == 0 ? "Chưa có mẫu nào" : Problem(type, values);
-        if (problem is not null) return AiChanges.Result([], [(JsonNode)new JsonObject { ["why"] = problem }], []);
+        var problem = !call.User.Can(Caps.Settings) ? Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.denied")
+            : values.Count == 0 ? Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.no_template") : Problem(type, values);
+        if (problem is not null) return AiChanges.Result([], [(JsonNode)new JsonObject { ["why"] = AiChanges.Say(problem) }], []);
         var current = (await SeoSettings.LoadAsync(options, ct))["titles"]?["postTypes"]?[type];
         var result = AiChanges.Result([new("ecomcx-seo/title-template", type, null, values)], [], []);
-        result.Data!["current"] = current?.DeepClone();
+        if (current is JsonObject now)
+            result.Data!["current"] = new JsonObject { ["title"] = SeoSettings.Str(now["title"]), ["description"] = SeoSettings.Str(now["description"]) };
         return result;
     }
 }
@@ -403,7 +415,7 @@ internal sealed class TitleTemplateKind(IOptionStore options, IDbConnectionFacto
     {
         if (after is not JsonObject o || o.Count == 0 || o.Any(p => p.Key is not ("title" or "description"))
             || TitleTemplateAction.Problem(target, o) is not null)
-            throw new AiChangeRejectedException("Mẫu tiêu đề/mô tả không hợp lệ");
+            throw new AiChangeRejectedException(Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.invalid_proposal"));
         return o.DeepClone();
     }
 
@@ -413,7 +425,7 @@ internal sealed class TitleTemplateKind(IOptionStore options, IDbConnectionFacto
     public async Task<(JsonNode Before, string Label)> ReadAsync(string target, JsonNode after, ICurrentUser user, CancellationToken ct)
     {
         if (!user.Can(Caps.Settings)) throw new AiChangeForbiddenException();
-        return (Current(await SeoSettings.LoadAsync(options, ct), target, after.AsObject()), $"Mẫu tiêu đề: {target}");
+        return (Current(await SeoSettings.LoadAsync(options, ct), target, after.AsObject()), Cms.Plugin.Sdk.Localization.Text.T("ecomcx-seo:ai.template_label", new { type = target }));
     }
 
     public async Task<JsonNode> ApplyAsync(AiChangeItem item, ICurrentUser user, CancellationToken ct)

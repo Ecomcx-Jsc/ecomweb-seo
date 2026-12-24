@@ -326,6 +326,7 @@ public partial class PluginApiTests
                     services.AddSingleton<IDbConnectionFactory>(new TestDb(dataSource));
                     services.AddSingleton<IOptionStore>(new TestOptions(dataSource));
                     services.AddSingleton(Noop<IHookBus>());
+                    new EcomcxSeoPlugin().ConfigureServices(services);
                 }).Configure(app =>
                 {
                     app.Use(async (http, next) =>
@@ -369,6 +370,7 @@ public partial class PluginApiTests
 
         public IDbConnectionFactory Db => app.Services.GetRequiredService<IDbConnectionFactory>();
         public IOptionStore Options => app.Services.GetRequiredService<IOptionStore>();
+        public IServiceProvider Services => app.Services;
 
         public HttpClient Client(string role)
         {
@@ -450,21 +452,23 @@ public partial class PluginApiTests
         public Task<IReadOnlyList<PostDto>> QueryPostsAsync(string type = "post", int limit = 10, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
+    private static string[] RoleCaps(string role) => role switch
+        {
+            "admin" => [Caps.Edit, Caps.Settings, Caps.Monitor404, Caps.Redirects],
+            "editor" => [Caps.Edit, Caps.Monitor404, Caps.Redirects, "edit_posts", "edit_others_posts", "edit_pages", "edit_others_pages", "edit_product", "edit_others_product"],
+            "author" => [Caps.Edit, "edit_posts"],
+            "monitor" => [Caps.Monitor404],
+            "redirects" => [Caps.Redirects],
+            _ => [],
+        };
+
     private sealed class TestAuth(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder)
         : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
     {
         protected override Task<AuthenticateResult> HandleAuthenticateAsync()
         {
             var role = Request.Headers["X-Test-Role"].ToString();
-            string[] caps = role switch
-            {
-                "admin" => [Caps.Edit, Caps.Settings, Caps.Monitor404, Caps.Redirects],
-                "editor" => [Caps.Edit, Caps.Monitor404, Caps.Redirects, "edit_posts", "edit_others_posts", "edit_pages", "edit_others_pages", "edit_product", "edit_others_product"],
-                "author" => [Caps.Edit, "edit_posts"],
-                "monitor" => [Caps.Monitor404],
-                "redirects" => [Caps.Redirects],
-                _ => [],
-            };
+            var caps = RoleCaps(role);
             var claims = caps.Select(cap => new Claim(CmsClaimTypes.Capability, cap))
                 .Append(new Claim(CmsClaimTypes.UserId, role == "author" ? "1" : "2"));
             return Task.FromResult(AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(claims, "test")), "test")));

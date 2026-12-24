@@ -4,6 +4,7 @@ using Cms.Plugin.Sdk.Ai;
 using Cms.Plugin.Sdk.Contracts;
 using Cms.Plugin.Sdk.Hooks;
 using Cms.Plugin.Sdk.Services;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace EcomcxSeo.Tests;
@@ -80,6 +81,9 @@ public partial class PluginApiTests
         // bài 1 đã có tiêu đề và mô tả: giữ nguyên trừ khi được yêu cầu ghi đè
         Assert.Equal(2, result.Data!["skipped"]!.AsArray().Count);
         Assert.Null((await ReadPost(host, 3))!.Meta["_ecx_seo"]);
+        Declared(result.Data, action.OutputSchema, "seo-edit");
+        Assert.All(result.Data!["skipped"]!.AsArray(), x => Assert.StartsWith("⟦ecomcx-seo:ai.field_", x!["field"]!.GetValue<string>()));
+        Assert.StartsWith("⟦ecomcx-seo:ai.", result.Data!["note"]!.GetValue<string>());
 
         var replaced = await Run(action, Editor, """{"overwrite":true,"items":[{"postId":1,"title":"Một tiêu đề khác đủ dài để qua kiểm tra"}]}""");
         Assert.Single(replaced.Changes!);
@@ -103,6 +107,8 @@ public partial class PluginApiTests
         Assert.Equal(new[] { "4", "5" }, result.Changes!.Select(c => c.Target).Order().ToArray());
         var rejected = result.Data!["rejected"]!.AsArray().Select(r => r!["postId"]!.GetValue<long>()).Order().ToArray();
         Assert.Equal(new long[] { 3, 6, 999 }, rejected);
+        Declared(result.Data, action.OutputSchema, "seo-edit");
+        Assert.All(result.Data!["rejected"]!.AsArray(), x => Assert.StartsWith("⟦ecomcx-seo:ai.", x!["why"]!.GetValue<string>()));
 
         var twice = await Run(action, Editor, $$"""{"items":[{"postId":3,"description":"{{GoodDescription}}"},{"postId":5,"description":"{{GoodDescription}}"}]}""");
         Assert.Single(twice.Changes!);
@@ -155,6 +161,7 @@ public partial class PluginApiTests
             """);
         Assert.Equal(2, result.Changes!.Count);
         Assert.Single(result.Data!["rejected"]!.AsArray()); // /a → /b tạo vòng lặp
+        Declared(result.Data, action.OutputSchema, "redirect-edit");
         var noRight = await Run(action, Author, """{"items":[{"sources":["/x"],"target":"/y"}]}""");
         Assert.Null(noRight.Changes);
 
@@ -186,6 +193,7 @@ public partial class PluginApiTests
         Assert.Null(bad.Changes); // thiếu %title% thì mọi bài trùng tiêu đề
         var result = await Run(action, Admin, """{"type":"post","title":"%title% | %sitename%"}""");
         var change = Assert.Single(result.Changes!);
+        Declared(result.Data, action.OutputSchema, "title-template");
 
         var kind = new TitleTemplateKind(host.Options, host.Db, Noop<IHookBus>());
         var item = new AiChangeItem(kind.Kind, change.Target, null, change.After);
@@ -199,16 +207,51 @@ public partial class PluginApiTests
         Assert.Equal("", SeoSettings.Str(saved["titles"]!["postTypes"]!["post"]?["title"]));
     }
 
+    private static readonly string[] ReadNames = ["404-list", "conflicts", "issues", "link-ideas", "overview", "post-detail", "redirects-list"];
+    private static readonly string[] WriteNames = ["redirect-edit", "seo-edit", "title-template"];
+
     [Fact]
-    public void WriteActionsStayUnregisteredUntilTheCoreAllowsPlugins()
+    public void ThePluginRegistersItsAiActionsAndChangeKinds()
     {
-        // Core hiện khoá IAiAction / IAiChangeKind: đăng ký là CMS tắt cả plugin (plugins.protected_service_override).
         var services = new ServiceCollection();
         new EcomcxSeoPlugin().ConfigureServices(services);
-        Assert.DoesNotContain(services, s => s.ServiceType == typeof(IAiAction) || s.ServiceType == typeof(IAiChangeKind));
-
-        AiChanges.AddTo(services);
-        Assert.Equal(3, services.Count(s => s.ServiceType == typeof(IAiAction)));
+        Assert.Equal(10, services.Count(s => s.ServiceType == typeof(IAiAction)));
         Assert.Equal(3, services.Count(s => s.ServiceType == typeof(IAiChangeKind)));
+    }
+
+    [PostgresFact]
+    public async Task EveryActionIsNamedBoundToARightAndReplacesTheSameListFoundByScanning()
+    {
+        await using var host = await AiHostAsync();
+        using var scope = host.Services.CreateScope();
+        var actions = scope.ServiceProvider.GetServices<IAiAction>().ToList();
+        Assert.Equal(ReadNames.Concat(WriteNames).Select(n => "ecomcx-seo." + n).Order(), actions.Select(a => a.Id).Order());
+        foreach (var action in actions)
+        {
+            Assert.NotEmpty(action.Capabilities);
+            Assert.StartsWith("⟦ecomcx-seo:ai.", action.Description);
+            Assert.StartsWith("⟦ecomcx-seo:ai.", action.DisplayName);
+            Assert.Equal(WriteNames.Contains(action.Id["ecomcx-seo.".Length..]) ? AiRisk.Write : AiRisk.Read, action.Risk);
+        }
+        // Core hides a scanned list "slug/name" when the plugin declares "slug.name-list": chat must not offer both
+        var routes = host.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
+            .Where(e => e.Metadata.GetMetadata<IHttpMethodMetadata>()?.HttpMethods.Contains("GET") == true)
+            .Select(e => e.RoutePattern.RawText!.TrimStart('/')).ToList();
+        Assert.DoesNotContain(routes, path => path.StartsWith("ai/", StringComparison.Ordinal));
+        foreach (var list in new[] { "404", "redirects" })
+        {
+            Assert.Contains(list, routes);
+            Assert.Contains(actions, a => a.Id == $"ecomcx-seo.{list}-list");
+        }
+    }
+
+    [Fact]
+    public void TheManifestDeclaresTheContractAndACoreThatAcceptsTheRegistrations()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "plugin.json"))) folder = folder.Parent;
+        using var manifest = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(folder!.FullName, "plugin.json")));
+        Assert.Equal(AiContract.Version, AiDataSpec.ContractOf(manifest.RootElement.GetProperty("ai")));
+        Assert.Equal(">=1.60.0 <2.0.0", manifest.RootElement.GetProperty("requires").GetProperty("cms").GetString());
     }
 }

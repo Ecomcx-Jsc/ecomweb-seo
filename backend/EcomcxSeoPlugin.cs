@@ -42,6 +42,12 @@ public sealed class EcomcxSeoPlugin : CmsPlugin
         foreach (var key in new[] { SeoSettings.OptionKey, IndexNow.KeyOption, "ecx_seo_last_audit" }) await options.DeleteAsync(key, ctx.CancellationToken);
     }
 
+    public override void ConfigureServices(IServiceCollection services)
+    {
+        AiViews.AddTo(services);
+        AiChanges.AddTo(services);
+    }
+
     public override void Register(IPluginContext ctx)
     {
         // Người không có quyền sửa SEO không ghi được dữ liệu SEO của bài (kể cả noindex) qua API: giữ nguyên giá trị đang lưu
@@ -217,7 +223,6 @@ public sealed class EcomcxSeoPlugin : CmsPlugin
 
             r.MapGet("/keyword-check", KeywordCheck.HandleAsync).RequireCapability(Caps.Edit);
             r.MapGet("/bulk", BulkListAsync).RequireCapability(Caps.Edit);
-            AiViews.Map(r);
 
             // Số liệu cho bảng điều khiển và widget bảng tin
             r.MapGet("/dashboard", async (string? types, IDbConnectionFactory db, IOptionStore options, CancellationToken ct) =>
