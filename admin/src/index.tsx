@@ -97,7 +97,9 @@ function TermSeoBox({ meta, setMeta, term }: TermMetaBoxProps) {
     </Stack>
   );
 }
-registerTermMetaBox({ id: "ecx-seo", capability: "ecx_seo_edit", title: "SEO", component: TermSeoBox });
+// Khai qua biến: admin-sdk trước 2.17.1 chưa có khoá capability trong TermMetaBox (lõi vẫn đọc nó)
+const termSeoBox = { id: "ecx-seo", capability: "ecx_seo_edit", title: "SEO", component: TermSeoBox };
+registerTermMetaBox(termSeoBox);
 
 // ------------------------------------------------------------------ widget bảng tin
 function SeoWidget() {
