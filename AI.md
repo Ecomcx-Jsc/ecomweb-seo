@@ -17,8 +17,8 @@ All-in-one SEO for Ecomweb. Each feature group is a module switched on/off in **
 | `[ecx_contact_info show="name,address,phone,email,hours,map"]` | Contact info from Local SEO settings |
 | `[ecx_html_sitemap types="page,post" limit="200"]` | Human-readable sitemap page |
 
-## Writing content
-Use the bundled skill `seo-writing` (focus keyword in title first half, title 30–60 chars, description 120–160 chars, etc.). The editor scores posts 0–100.
+## SEO knowledge
+Bundled skills (`skills/`, read on demand): `seo-writing` (attached to writing tasks), `seo-keyword-research`, `seo-technical`, `seo-structured-data`, `seo-internal-links`, `seo-local`, `seo-ecommerce`, `seo-multilingual`, `seo-url-migration`, `seo-content-refresh`. Each separates what Google documents, how this plugin scores, and general practice, and lists its sources with the date read. The editor scores posts 0–100; that score is the plugin's own, not Google's.
 
 ## Do / don't
 - Do let the plugin own meta tags and JSON-LD; code themes should not print their own `<title>`/description/JSON-LD or BreadcrumbList when it is active.

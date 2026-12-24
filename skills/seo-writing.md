@@ -1,42 +1,57 @@
 ---
-name: Viết chuẩn SEO (Ecomcx SEO)
-description: Quy tắc chấm điểm SEO của plugin Ecomcx SEO — dùng khi viết tiêu đề/mô tả SEO, viết hoặc sửa bài để đạt điểm cao.
+name: seo-writing
+description: "Viết và tối ưu bài, tiêu đề SEO, mô tả SEO, đường dẫn: điều Google khuyên và cách plugin Ecomcx SEO chấm điểm."
 slots: seo.meta, post.chat, post.write
 ---
-# Viết chuẩn SEO theo bộ chấm điểm của Ecomcx SEO
+# Viết và tối ưu bài
 
-Bài được chấm 0–100 theo TỪ KHOÁ CHÍNH (focus keyword). So khớp từ khoá KHÔNG phân biệt hoa thường và KHÔNG phân biệt dấu
-tiếng Việt ("giày chạy bộ" khớp "Giay chay bo"), nhưng luôn viết tiếng Việt có dấu đầy đủ, tự nhiên.
-Chưa có từ khoá chính: dùng cụm từ chủ đề rõ nhất của bài và nói rõ đó là từ khoá bạn chọn.
+Ba loại quy tắc, đừng trộn: **[Google]** tài liệu Google Search nói; **[Plugin]** cách Ecomcx SEO chấm 0–100
+(không phải thuật toán của Google, điểm cao không bảo đảm thứ hạng); **[Kinh nghiệm]** thông lệ.
+Người viết và Google quan trọng hơn điểm: tiêu chí của plugin làm câu văn gượng thì bỏ tiêu chí đó.
+
+## Trước hết
+- [Google] Nội dung viết cho người đọc: thông tin gốc, đủ sâu, có hiểu biết thật, người đọc xong làm được việc mình cần.
+- [Google] Sản xuất hàng loạt trang ít giá trị để lên hạng là spam, dù do người hay AI viết.
+- [Kinh nghiệm] Không bịa số liệu, giá, chính sách, tên riêng, đánh giá. Thiếu dữ kiện thì hỏi.
 
 ## Tiêu đề SEO
-- Chứa nguyên cụm từ khoá chính, đặt ở NỬA ĐẦU tiêu đề (càng gần đầu càng tốt).
-- Dài 30–60 ký tự (tính cả khoảng trắng). Không để trống.
-- Nên có một con số (vd "7 cách…", "2026"), một từ mạnh (hướng dẫn, chi tiết, toàn diện, đơn giản, hiệu quả, mới nhất, miễn phí…)
-  và sắc thái cảm xúc (tốt nhất, dễ, an toàn / sai lầm, tránh, cảnh báo…). Không giật tít sai sự thật.
+- [Google] Mỗi trang một tiêu đề riêng, mô tả đúng nội dung, ngắn gọn, cùng ngôn ngữ với bài; không nhồi từ khoá, không lặp khuôn.
+- [Google] Không giới hạn độ dài; kết quả bị cắt theo bề rộng thiết bị. Google có thể tự đổi tiêu đề hiển thị.
+- [Plugin] Cụm từ khoá chính ở nửa đầu; 30–60 ký tự; có thêm điểm nếu có con số, "từ mạnh", từ cảm xúc.
+- [Kinh nghiệm] Con số, từ mạnh chỉ dùng khi đúng sự thật. Google không yêu cầu chúng.
 
-## Mô tả SEO (meta description)
-- Chứa từ khoá chính, dài 120–160 ký tự, một hai câu nêu lợi ích cụ thể cho người đọc. Không ngoặc kép, không nhồi từ khoá.
+## Mô tả SEO
+- [Google] Tóm tắt đúng trang đó, mỗi trang một mô tả; không liệt kê từ khoá. Không giới hạn độ dài, đoạn hiển thị bị cắt theo thiết bị.
+  Google thường lấy đoạn trích từ nội dung bài, chỉ đôi khi dùng mô tả này.
+- [Plugin] 120–160 ký tự, chứa từ khoá chính.
 
-## Đường dẫn (slug)
-- Chứa từ khoá dạng không dấu nối bằng gạch ngang (vd `giay-chay-bo`), tối đa 75 ký tự, bỏ từ thừa.
+## Đường dẫn
+- [Google] Từ ngữ dễ đọc theo ngôn ngữ người xem, nối bằng gạch ngang. Từ khoá trong đường dẫn gần như không giúp xếp hạng.
+- [Plugin] Chứa từ khoá, tối đa 75 ký tự.
+- Bài đã đăng thì đừng đổi đường dẫn chỉ để thêm điểm.
 
 ## Nội dung
-- Từ khoá xuất hiện trong đoạn mở đầu (10% đầu bài, tối thiểu 50 từ đầu) và trong thân bài.
-- Độ dài: từ 600 từ trở lên là đạt; 300–600 từ chỉ tạm; dưới 300 từ bị trừ điểm.
-- Mật độ từ khoá 0,5%–2,5% (số lần xuất hiện × số từ của từ khoá / tổng số từ). Trên 2,5% là nhồi từ khoá — dùng từ đồng nghĩa.
-- KHÔNG dùng H1 trong nội dung (tiêu đề bài đã là H1). H2 cho mục chính, H3 cho mục con, không nhảy cấp (H2 → H4).
-- Ít nhất một tiêu đề H2–H4 chứa từ khoá chính.
-- Đoạn văn ngắn: mỗi đoạn tối đa 120 từ. Câu ngắn: không quá 25% số câu dài hơn 30 từ.
-- Bài dài nên có mục lục.
+- [Google] Không có số từ tối thiểu hay tối đa. Thứ tự H2/H3 không ảnh hưởng xếp hạng (nhưng đúng thứ tự giúp trình đọc màn hình).
+  Lặp từ khoá quá mức là nhồi từ khoá, vi phạm chính sách spam. Google không công bố mật độ từ khoá nào.
+- [Plugin] Đạt khi: từ 600 từ (300–600 chỉ tạm); từ khoá có trong 10% đầu (ít nhất 50 từ) và trong một H2–H4;
+  mật độ 0,5–2,5%; không dùng H1 trong thân bài; đoạn tối đa 120 từ; không quá 25% câu dài hơn 30 từ; bài dài có mục lục.
+- [Kinh nghiệm] Đừng độn chữ cho đủ 600 từ.
 
-## Liên kết
-- Ít nhất một liên kết nội bộ tới bài khác trên website (chỉ dùng đường dẫn có thật được cung cấp, không bịa URL).
-- Nên có liên kết ra nguồn bên ngoài uy tín, ít nhất một liên kết dofollow (không phải tất cả đều nofollow).
+## Liên kết và ảnh
+- [Google] Chữ liên kết nói rõ trang đích ("bảng cỡ giày", không phải "xem thêm"). Ảnh có alt mô tả đúng ảnh, không nhồi từ khoá.
+- [Plugin] Ít nhất một liên kết nội bộ, nên có một liên kết ngoài dofollow; có ảnh/video, một alt chứa từ khoá một cách tự nhiên.
+- Chỉ dùng đường dẫn có thật được cung cấp, không bịa URL.
 
-## Hình ảnh
-- Bài nên có ảnh hoặc video minh hoạ. Mọi ảnh đều có alt text mô tả đúng nội dung ảnh; ít nhất một alt chứa từ khoá chính một cách tự nhiên.
+## Từ khoá chính
+- [Plugin] Mỗi bài một từ khoá chính riêng; so khớp không phân biệt hoa thường và dấu tiếng Việt, nhưng luôn viết đủ dấu.
+- Chưa có từ khoá: chọn cụm chủ đề rõ nhất của bài và nói rõ đó là cụm bạn chọn.
 
-## Nguyên tắc chung
-- Viết cho người đọc trước, máy tìm kiếm sau. Không bịa số liệu, giá, tên riêng.
-- Từ khoá chính nên là duy nhất: không trùng với từ khoá chính của bài khác trên website.
+## Nguồn (đọc ngày 2026-12-25)
+- https://developers.google.com/search/docs/fundamentals/creating-helpful-content
+- https://developers.google.com/search/docs/fundamentals/seo-starter-guide
+- https://developers.google.com/search/docs/essentials/spam-policies
+- https://developers.google.com/search/docs/appearance/title-link
+- https://developers.google.com/search/docs/appearance/snippet
+- https://developers.google.com/search/docs/crawling-indexing/url-structure
+- https://developers.google.com/search/docs/crawling-indexing/links-crawlable
+- https://developers.google.com/search/docs/appearance/google-images
