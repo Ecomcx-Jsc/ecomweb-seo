@@ -23,6 +23,9 @@ Bundled skills (`skills/`, read on demand): `seo-writing` (attached to writing t
 ## Reading SEO data from the assistant
 Read-only views the CMS assistant finds through its plugin functions (permissions match the screens): `ai/overview` (health), `ai/issues` (posts by problem, with totals and paging), `ai/post` (score, failed criteria, values given to Google), `ai/conflicts` (same keyword/title/description), `ai/links` (internal link suggestions), `ai/not-found` (404), `ai/redirects` (rules, loops, chains). Search Console numbers: `analytics/summary`, `analytics/top`, `analytics/keyword`.
 
+## Changing SEO data
+The assistant cannot change SEO fields, redirects or title templates from the chat yet: the core does not let a plugin register those actions. To fill missing descriptions and focus keywords, use SEO › Bulk edit › the AI button: it covers every post matching the filter and creates change sets to review, then apply or reject.
+
 ## Do / don't
 - Do let the plugin own meta tags and JSON-LD; code themes should not print their own `<title>`/description/JSON-LD or BreadcrumbList when it is active.
 - Do use `[ecx_contact_info]` instead of retyping address/phone when Local SEO is filled.
