@@ -34,7 +34,7 @@ public sealed class PostgresFactAttribute : FactAttribute
     }
 }
 
-public class PluginApiTests
+public partial class PluginApiTests
 {
     [PostgresFact]
     public async Task ReloadPreservesExplicitFalseAndDynamicBooleanTaxonomies()

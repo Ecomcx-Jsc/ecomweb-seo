@@ -217,6 +217,7 @@ public sealed class EcomcxSeoPlugin : CmsPlugin
 
             r.MapGet("/keyword-check", KeywordCheck.HandleAsync).RequireCapability(Caps.Edit);
             r.MapGet("/bulk", BulkListAsync).RequireCapability(Caps.Edit);
+            AiViews.Map(r);
 
             // Số liệu cho bảng điều khiển và widget bảng tin
             r.MapGet("/dashboard", async (string? types, IDbConnectionFactory db, IOptionStore options, CancellationToken ct) =>

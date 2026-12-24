@@ -1,0 +1,1532 @@
+[
+ {
+  "name": "trong",
+  "input": {
+   "keyword": "",
+   "title": "",
+   "description": "",
+   "slug": "",
+   "content": null,
+   "siteUrl": ""
+  },
+  "expected": {
+   "score": 35,
+   "wordCount": 0,
+   "checks": [
+    [
+     "keyword",
+     "fail",
+     10
+    ],
+    [
+     "length",
+     "fail",
+     8,
+     0
+    ],
+    [
+     "content-h1",
+     "pass",
+     6,
+     0
+    ],
+    [
+     "url-length",
+     "pass",
+     2,
+     0
+    ],
+    [
+     "external-links",
+     "warning",
+     3,
+     0
+    ],
+    [
+     "internal-links",
+     "fail",
+     5,
+     0
+    ],
+    [
+     "title-sentiment",
+     "warning",
+     2
+    ],
+    [
+     "title-power",
+     "warning",
+     3
+    ],
+    [
+     "title-number",
+     "warning",
+     2
+    ],
+    [
+     "title-length",
+     "fail",
+     4,
+     0
+    ],
+    [
+     "description-length",
+     "fail",
+     4,
+     0
+    ],
+    [
+     "toc",
+     "warning",
+     2
+    ],
+    [
+     "short-paragraphs",
+     "pass",
+     3,
+     0
+    ],
+    [
+     "sentence-length",
+     "pass",
+     2,
+     0
+    ],
+    [
+     "media",
+     "warning",
+     4,
+     0
+    ]
+   ]
+  }
+ },
+ {
+  "name": "bai-tot",
+  "input": {
+   "keyword": "giày chạy bộ",
+   "title": "7 cách chọn giày chạy bộ tốt nhất cho người mới",
+   "description": "Hướng dẫn chọn giày chạy bộ vừa chân: cách đo cỡ, chọn đế, thử giày và những sai lầm người mới hay mắc phải khi mua.",
+   "slug": "chon-giay-chay-bo",
+   "siteUrl": "https://shop.example",
+   "usedByOther": false,
+   "countLinks": true,
+   "content": {
+    "blocks": [
+     {
+      "type": "richtext",
+      "data": {
+       "type": "doc",
+       "content": [
+        {
+         "type": "heading",
+         "attrs": {
+          "level": 2
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "Giày chạy bộ là gì"
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Giày chạy bộ cần vừa chân và êm khi tiếp đất. Giày chạy bộ cần vừa chân và êm khi tiếp đất. Giày chạy bộ cần vừa chân và êm khi tiếp đất. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "heading",
+         "attrs": {
+          "level": 3
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "Cỡ giày"
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Xem bảng cỡ",
+           "marks": [
+            {
+             "type": "link",
+             "attrs": {
+              "href": "/bang-co"
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Nguồn",
+           "marks": [
+            {
+             "type": "link",
+             "attrs": {
+              "href": "https://ngoai.example/a"
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "image",
+         "attrs": {
+          "src": "/a.jpg",
+          "alt": "Giày chạy bộ màu xanh"
+         }
+        },
+        {
+         "type": "tableOfContents"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "expected": {
+   "score": 98,
+   "wordCount": 899,
+   "checks": [
+    [
+     "kw-title",
+     "pass",
+     8
+    ],
+    [
+     "kw-description",
+     "pass",
+     6
+    ],
+    [
+     "kw-url",
+     "pass",
+     5
+    ],
+    [
+     "kw-intro",
+     "pass",
+     6
+    ],
+    [
+     "kw-content",
+     "pass",
+     6
+    ],
+    [
+     "length",
+     "pass",
+     8,
+     899
+    ],
+    [
+     "content-h1",
+     "pass",
+     6,
+     0
+    ],
+    [
+     "heading-order",
+     "pass",
+     2,
+     0
+    ],
+    [
+     "img-alt",
+     "pass",
+     3,
+     0,
+     1
+    ],
+    [
+     "kw-subheading",
+     "pass",
+     4
+    ],
+    [
+     "kw-alt",
+     "pass",
+     3
+    ],
+    [
+     "kw-density",
+     "pass",
+     6,
+     1.3,
+     4
+    ],
+    [
+     "kw-unique",
+     "pass",
+     4
+    ],
+    [
+     "url-length",
+     "pass",
+     2,
+     17
+    ],
+    [
+     "external-links",
+     "pass",
+     3,
+     1
+    ],
+    [
+     "dofollow",
+     "pass",
+     2
+    ],
+    [
+     "internal-links",
+     "pass",
+     5,
+     1
+    ],
+    [
+     "kw-title-start",
+     "pass",
+     4
+    ],
+    [
+     "title-sentiment",
+     "pass",
+     2
+    ],
+    [
+     "title-power",
+     "pass",
+     3
+    ],
+    [
+     "title-number",
+     "pass",
+     2
+    ],
+    [
+     "title-length",
+     "pass",
+     4,
+     47
+    ],
+    [
+     "description-length",
+     "warning",
+     4,
+     116
+    ],
+    [
+     "toc",
+     "pass",
+     2
+    ],
+    [
+     "short-paragraphs",
+     "pass",
+     3,
+     0
+    ],
+    [
+     "sentence-length",
+     "pass",
+     2,
+     0
+    ],
+    [
+     "media",
+     "pass",
+     4,
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "bai-yeu",
+  "input": {
+   "keyword": "giày chạy bộ",
+   "title": "Giới thiệu",
+   "description": "",
+   "slug": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "siteUrl": "https://shop.example",
+   "usedByOther": true,
+   "countLinks": true,
+   "content": {
+    "blocks": [
+     {
+      "type": "richtext",
+      "data": {
+       "type": "doc",
+       "content": [
+        {
+         "type": "heading",
+         "attrs": {
+          "level": 1
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "Tiêu đề lớn"
+          }
+         ]
+        },
+        {
+         "type": "heading",
+         "attrs": {
+          "level": 2
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "Mục"
+          }
+         ]
+        },
+        {
+         "type": "heading",
+         "attrs": {
+          "level": 4
+         },
+         "content": [
+          {
+           "type": "text",
+           "text": "Nhảy cấp"
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. Người mới nên bắt đầu chậm rồi tăng dần quãng đường mỗi tuần để cơ thể kịp thích nghi. "
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "x",
+           "marks": [
+            {
+             "type": "link",
+             "attrs": {
+              "href": "https://ngoai.example",
+              "rel": "nofollow"
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "mail",
+           "marks": [
+            {
+             "type": "link",
+             "attrs": {
+              "href": "mailto:a@b.c"
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "type": "image",
+         "attrs": {
+          "src": "/b.jpg",
+          "alt": ""
+         }
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "expected": {
+   "score": 29,
+   "wordCount": 179,
+   "checks": [
+    [
+     "kw-title",
+     "fail",
+     8
+    ],
+    [
+     "kw-description",
+     "fail",
+     6
+    ],
+    [
+     "kw-url",
+     "fail",
+     5
+    ],
+    [
+     "kw-intro",
+     "fail",
+     6
+    ],
+    [
+     "kw-content",
+     "fail",
+     6
+    ],
+    [
+     "length",
+     "fail",
+     8,
+     179
+    ],
+    [
+     "content-h1",
+     "fail",
+     6,
+     1
+    ],
+    [
+     "heading-order",
+     "warning",
+     2,
+     1
+    ],
+    [
+     "img-alt",
+     "warning",
+     3,
+     1,
+     1
+    ],
+    [
+     "kw-subheading",
+     "warning",
+     4
+    ],
+    [
+     "kw-alt",
+     "warning",
+     3
+    ],
+    [
+     "kw-density",
+     "warning",
+     6,
+     0,
+     0
+    ],
+    [
+     "kw-unique",
+     "warning",
+     4
+    ],
+    [
+     "url-length",
+     "warning",
+     2,
+     90
+    ],
+    [
+     "external-links",
+     "pass",
+     3,
+     1
+    ],
+    [
+     "dofollow",
+     "warning",
+     2
+    ],
+    [
+     "internal-links",
+     "fail",
+     5,
+     0
+    ],
+    [
+     "kw-title-start",
+     "warning",
+     4
+    ],
+    [
+     "title-sentiment",
+     "warning",
+     2
+    ],
+    [
+     "title-power",
+     "warning",
+     3
+    ],
+    [
+     "title-number",
+     "warning",
+     2
+    ],
+    [
+     "title-length",
+     "warning",
+     4,
+     10
+    ],
+    [
+     "description-length",
+     "fail",
+     4,
+     0
+    ],
+    [
+     "toc",
+     "warning",
+     2
+    ],
+    [
+     "short-paragraphs",
+     "warning",
+     3,
+     1
+    ],
+    [
+     "sentence-length",
+     "pass",
+     2,
+     0
+    ],
+    [
+     "media",
+     "pass",
+     4,
+     1
+    ]
+   ]
+  }
+ },
+ {
+  "name": "nhoi-tu-khoa",
+  "input": {
+   "keyword": "giày chạy bộ",
+   "title": "7 cách chọn giày chạy bộ tốt nhất cho người mới",
+   "description": "Hướng dẫn chọn giày chạy bộ vừa chân: cách đo cỡ, chọn đế, thử giày và những sai lầm người mới hay mắc phải khi mua.",
+   "slug": "chon-giay-chay-bo",
+   "siteUrl": "https://shop.example",
+   "usedByOther": null,
+   "countLinks": false,
+   "content": {
+    "blocks": [
+     {
+      "type": "richtext",
+      "data": {
+       "type": "doc",
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ giày chạy bộ "
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "expected": {
+   "score": 74,
+   "wordCount": 120,
+   "checks": [
+    [
+     "kw-title",
+     "pass",
+     8
+    ],
+    [
+     "kw-description",
+     "pass",
+     6
+    ],
+    [
+     "kw-url",
+     "pass",
+     5
+    ],
+    [
+     "kw-intro",
+     "pass",
+     6
+    ],
+    [
+     "kw-content",
+     "pass",
+     6
+    ],
+    [
+     "length",
+     "fail",
+     8,
+     120
+    ],
+    [
+     "content-h1",
+     "pass",
+     6,
+     0
+    ],
+    [
+     "kw-subheading",
+     "warning",
+     4
+    ],
+    [
+     "kw-alt",
+     "warning",
+     3
+    ],
+    [
+     "kw-density",
+     "fail",
+     6,
+     100,
+     40
+    ],
+    [
+     "url-length",
+     "pass",
+     2,
+     17
+    ],
+    [
+     "kw-title-start",
+     "pass",
+     4
+    ],
+    [
+     "title-sentiment",
+     "pass",
+     2
+    ],
+    [
+     "title-power",
+     "pass",
+     3
+    ],
+    [
+     "title-number",
+     "pass",
+     2
+    ],
+    [
+     "title-length",
+     "pass",
+     4,
+     47
+    ],
+    [
+     "description-length",
+     "warning",
+     4,
+     116
+    ],
+    [
+     "toc",
+     "warning",
+     2
+    ],
+    [
+     "short-paragraphs",
+     "pass",
+     3,
+     0
+    ],
+    [
+     "sentence-length",
+     "warning",
+     2,
+     100
+    ],
+    [
+     "media",
+     "warning",
+     4,
+     0
+    ]
+   ]
+  }
+ },
+ {
+  "name": "khong-dau",
+  "input": {
+   "keyword": "giay chay bo",
+   "title": "7 cách chọn giày chạy bộ tốt nhất cho người mới",
+   "description": "Hướng dẫn chọn giày chạy bộ vừa chân: cách đo cỡ, chọn đế, thử giày và những sai lầm người mới hay mắc phải khi mua.",
+   "slug": "chon-giay-chay-bo",
+   "siteUrl": "https://shop.example",
+   "usedByOther": null,
+   "countLinks": true,
+   "content": {
+    "blocks": [
+     {
+      "type": "richtext",
+      "data": {
+       "type": "doc",
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Giày chạy bộ cần vừa chân và êm khi tiếp đất. Giày chạy bộ cần vừa chân và êm khi tiếp đất. Giày chạy bộ cần vừa chân và êm khi tiếp đất. "
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "expected": {
+   "score": 70,
+   "wordCount": 33,
+   "checks": [
+    [
+     "kw-title",
+     "pass",
+     8
+    ],
+    [
+     "kw-description",
+     "pass",
+     6
+    ],
+    [
+     "kw-url",
+     "pass",
+     5
+    ],
+    [
+     "kw-intro",
+     "pass",
+     6
+    ],
+    [
+     "kw-content",
+     "pass",
+     6
+    ],
+    [
+     "length",
+     "fail",
+     8,
+     33
+    ],
+    [
+     "content-h1",
+     "pass",
+     6,
+     0
+    ],
+    [
+     "kw-subheading",
+     "warning",
+     4
+    ],
+    [
+     "kw-alt",
+     "warning",
+     3
+    ],
+    [
+     "kw-density",
+     "fail",
+     6,
+     27.3,
+     3
+    ],
+    [
+     "url-length",
+     "pass",
+     2,
+     17
+    ],
+    [
+     "external-links",
+     "warning",
+     3,
+     0
+    ],
+    [
+     "internal-links",
+     "fail",
+     5,
+     0
+    ],
+    [
+     "kw-title-start",
+     "pass",
+     4
+    ],
+    [
+     "title-sentiment",
+     "pass",
+     2
+    ],
+    [
+     "title-power",
+     "pass",
+     3
+    ],
+    [
+     "title-number",
+     "pass",
+     2
+    ],
+    [
+     "title-length",
+     "pass",
+     4,
+     47
+    ],
+    [
+     "description-length",
+     "warning",
+     4,
+     116
+    ],
+    [
+     "toc",
+     "warning",
+     2
+    ],
+    [
+     "short-paragraphs",
+     "pass",
+     3,
+     0
+    ],
+    [
+     "sentence-length",
+     "pass",
+     2,
+     0
+    ],
+    [
+     "media",
+     "warning",
+     4,
+     0
+    ]
+   ]
+  }
+ },
+ {
+  "name": "html",
+  "input": {
+   "keyword": "giày chạy bộ",
+   "title": "7 cách chọn giày chạy bộ tốt nhất cho người mới",
+   "description": "Hướng dẫn chọn giày chạy bộ vừa chân: cách đo cỡ, chọn đế, thử giày và những sai lầm người mới hay mắc phải khi mua.",
+   "slug": "chon-giay-chay-bo",
+   "siteUrl": "https://shop.example",
+   "usedByOther": false,
+   "countLinks": true,
+   "content": {
+    "blocks": [
+     {
+      "type": "html",
+      "data": {
+       "html": "<h2>Giày chạy bộ</h2><p>Giày&nbsp;chạy bộ &amp; tất. <a href='https://shop.example/x'>trong</a> <a rel=\"nofollow\" href=\"https://khac.example\">ngoài</a></p><img src=\"/c.png\" alt=\"giày chạy bộ\"><iframe src=\"https://www.youtube.com/embed/abcdefgh\"></iframe><div class=\"toc\"></div>"
+      }
+     },
+     {
+      "type": "toc"
+     }
+    ]
+   }
+  },
+  "expected": {
+   "score": 84,
+   "wordCount": 9,
+   "checks": [
+    [
+     "kw-title",
+     "pass",
+     8
+    ],
+    [
+     "kw-description",
+     "pass",
+     6
+    ],
+    [
+     "kw-url",
+     "pass",
+     5
+    ],
+    [
+     "kw-intro",
+     "pass",
+     6
+    ],
+    [
+     "kw-content",
+     "pass",
+     6
+    ],
+    [
+     "length",
+     "fail",
+     8,
+     9
+    ],
+    [
+     "content-h1",
+     "pass",
+     6,
+     0
+    ],
+    [
+     "heading-order",
+     "pass",
+     2,
+     0
+    ],
+    [
+     "img-alt",
+     "pass",
+     3,
+     0,
+     1
+    ],
+    [
+     "kw-subheading",
+     "pass",
+     4
+    ],
+    [
+     "kw-alt",
+     "pass",
+     3
+    ],
+    [
+     "kw-density",
+     "fail",
+     6,
+     66.7,
+     2
+    ],
+    [
+     "kw-unique",
+     "pass",
+     4
+    ],
+    [
+     "url-length",
+     "pass",
+     2,
+     17
+    ],
+    [
+     "external-links",
+     "pass",
+     3,
+     1
+    ],
+    [
+     "dofollow",
+     "warning",
+     2
+    ],
+    [
+     "internal-links",
+     "pass",
+     5,
+     1
+    ],
+    [
+     "kw-title-start",
+     "pass",
+     4
+    ],
+    [
+     "title-sentiment",
+     "pass",
+     2
+    ],
+    [
+     "title-power",
+     "pass",
+     3
+    ],
+    [
+     "title-number",
+     "pass",
+     2
+    ],
+    [
+     "title-length",
+     "pass",
+     4,
+     47
+    ],
+    [
+     "description-length",
+     "warning",
+     4,
+     116
+    ],
+    [
+     "toc",
+     "pass",
+     2
+    ],
+    [
+     "short-paragraphs",
+     "pass",
+     3,
+     0
+    ],
+    [
+     "sentence-length",
+     "pass",
+     2,
+     0
+    ],
+    [
+     "media",
+     "pass",
+     4,
+     2
+    ]
+   ]
+  }
+ },
+ {
+  "name": "shortcode-va-anh",
+  "input": {
+   "keyword": "giày chạy bộ",
+   "title": "7 cách chọn giày chạy bộ tốt nhất cho người mới",
+   "description": "Hướng dẫn chọn giày chạy bộ vừa chân: cách đo cỡ, chọn đế, thử giày và những sai lầm người mới hay mắc phải khi mua.",
+   "slug": "chon-giay-chay-bo",
+   "siteUrl": "https://shop.example",
+   "usedByOther": false,
+   "countLinks": true,
+   "content": {
+    "blocks": [
+     {
+      "type": "richtext",
+      "data": {
+       "type": "doc",
+       "content": [
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "[ecx_toc]"
+          }
+         ]
+        },
+        {
+         "type": "gallery",
+         "attrs": {
+          "images": [
+           {
+            "src": "/1.jpg",
+            "alt": "một"
+           },
+           {
+            "src": "/2.jpg"
+           }
+          ]
+         }
+        },
+        {
+         "type": "youtube",
+         "attrs": {
+          "src": "https://youtu.be/abcdefgh"
+         }
+        },
+        {
+         "type": "button",
+         "attrs": {
+          "href": "/mua",
+          "text": "Mua"
+         }
+        },
+        {
+         "type": "paragraph",
+         "content": [
+          {
+           "type": "text",
+           "text": "Ngắn."
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  "expected": {
+   "score": 70,
+   "wordCount": 1,
+   "checks": [
+    [
+     "kw-title",
+     "pass",
+     8
+    ],
+    [
+     "kw-description",
+     "pass",
+     6
+    ],
+    [
+     "kw-url",
+     "pass",
+     5
+    ],
+    [
+     "kw-intro",
+     "fail",
+     6
+    ],
+    [
+     "kw-content",
+     "fail",
+     6
+    ],
+    [
+     "length",
+     "fail",
+     8,
+     1
+    ],
+    [
+     "content-h1",
+     "pass",
+     6,
+     0
+    ],
+    [
+     "img-alt",
+     "warning",
+     3,
+     1,
+     2
+    ],
+    [
+     "kw-subheading",
+     "warning",
+     4
+    ],
+    [
+     "kw-alt",
+     "warning",
+     3
+    ],
+    [
+     "kw-density",
+     "warning",
+     6,
+     0,
+     0
+    ],
+    [
+     "kw-unique",
+     "pass",
+     4
+    ],
+    [
+     "url-length",
+     "pass",
+     2,
+     17
+    ],
+    [
+     "external-links",
+     "warning",
+     3,
+     0
+    ],
+    [
+     "internal-links",
+     "pass",
+     5,
+     1
+    ],
+    [
+     "kw-title-start",
+     "pass",
+     4
+    ],
+    [
+     "title-sentiment",
+     "pass",
+     2
+    ],
+    [
+     "title-power",
+     "pass",
+     3
+    ],
+    [
+     "title-number",
+     "pass",
+     2
+    ],
+    [
+     "title-length",
+     "pass",
+     4,
+     47
+    ],
+    [
+     "description-length",
+     "warning",
+     4,
+     116
+    ],
+    [
+     "toc",
+     "pass",
+     2
+    ],
+    [
+     "short-paragraphs",
+     "pass",
+     3,
+     0
+    ],
+    [
+     "sentence-length",
+     "pass",
+     2,
+     0
+    ],
+    [
+     "media",
+     "pass",
+     4,
+     3
+    ]
+   ]
+  }
+ }
+]

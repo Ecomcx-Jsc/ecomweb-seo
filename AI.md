@@ -20,6 +20,9 @@ All-in-one SEO for Ecomweb. Each feature group is a module switched on/off in **
 ## SEO knowledge
 Bundled skills (`skills/`, read on demand): `seo-writing` (attached to writing tasks), `seo-keyword-research`, `seo-technical`, `seo-structured-data`, `seo-internal-links`, `seo-local`, `seo-ecommerce`, `seo-multilingual`, `seo-url-migration`, `seo-content-refresh`. Each separates what Google documents, how this plugin scores, and general practice, and lists its sources with the date read. The editor scores posts 0–100; that score is the plugin's own, not Google's.
 
+## Reading SEO data from the assistant
+Read-only views the CMS assistant finds through its plugin functions (permissions match the screens): `ai/overview` (health), `ai/issues` (posts by problem, with totals and paging), `ai/post` (score, failed criteria, values given to Google), `ai/conflicts` (same keyword/title/description), `ai/links` (internal link suggestions), `ai/not-found` (404), `ai/redirects` (rules, loops, chains). Search Console numbers: `analytics/summary`, `analytics/top`, `analytics/keyword`.
+
 ## Do / don't
 - Do let the plugin own meta tags and JSON-LD; code themes should not print their own `<title>`/description/JSON-LD or BreadcrumbList when it is active.
 - Do use `[ecx_contact_info]` instead of retyping address/phone when Local SEO is filled.
