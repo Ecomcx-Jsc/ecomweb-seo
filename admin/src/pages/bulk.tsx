@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AiIcon, Button, Card, Checkbox, EmptyState, Input, PageHeader, Select, Textarea, api, notify, useAdminRoute, useAi, Row as FlexRow } from "@ecomcx/ecomweb-admin-sdk";
 import { META_KEY } from "../../../frontend/lib/settings";
 import { extract } from "../../../frontend/lib/text";
@@ -7,6 +7,7 @@ import { t } from "../i18n";
 import { useSeoQuery } from "../requests";
 import { aiChangeBase, bulkUpdate, remainingBulkEdit, seoOf, type Edit, type PostVersion } from "../bulk-draft";
 import { isConflict } from "../settings-draft";
+import { fillAll, type FillProgress } from "../bulk-fill";
 
 interface Row extends PostVersion { id: number; type: string; title: string; slug: string; status: string; link: string }
 interface ListResponse { result: { items: Row[]; total: number; page: number; totalPages: number } }
@@ -62,46 +63,68 @@ export function BulkPage() {
     setAiRow(`${r.id}:${field}`);
     try { await aiField(r, field); } catch (e) { notify.error((e as Error).message); } finally { setAiRow(null); }
   }
-  // Điền hàng loạt: gom thành MỘT changeset (core xem / áp dụng / hoàn tác được), không lưu từng dòng
-  const [review, setReview] = useState<{ id: number; items: Array<{ title: string; description: string; keywords: string }> } | null>(null);
-  const [applying, setApplying] = useState(false);
-  async function aiMissing() {
-    setAiRow("all");
-    const items: Array<{ kind: string; target: string; label: string; after: unknown; base: ReturnType<typeof aiChangeBase> }> = [];
-    const shown: Array<{ title: string; description: string; keywords: string }> = [];
-    try {
-      // Bài thiếu mô tả HOẶC từ khoá chính: điền cả hai; từ khoá có trước để mô tả dùng được
-      for (const r of rows.filter((x) => !value(x).description || !value(x).keywords).slice(0, 10)) {
-        const post = await api.get<Row & { content?: unknown }>(`/admin/posts/${r.id}`);
-        const text = `${post.title}\n\n${extract(post.content as any).text}`.slice(0, 6000);
-        const cur = { description: seoOf(post).description, keywords: seoOf(post).focusKeywords?.join(", "), ...edits[r.id]?.edit };
-        const seo = seoOf(post);
-        let keywords = "";
-        if (!cur.keywords) keywords = (await ai.ask("Suggest 3 to 5 SEO focus keywords for this page, in the page language. One line, comma separated, no numbering, no quotes. Most important first.", text)).trim().replace(/\n/g, ", ");
-        const kws = keywords ? [...new Set(keywords.split(",").map((x) => x.trim()).filter(Boolean))].slice(0, 5) : undefined;
-        const description = cur.description ? "" : (await ai.run("seo_description", text, SEO_AI)).trim().replace(/^["“]|["”]$/g, "");
-        if (!description && !kws) continue;
-        items.push({ kind: "post.update", target: String(r.id), label: r.title || `#${r.id}`, base: aiChangeBase(post), after: { meta: { [META_KEY]: { ...seo, ...(description ? { description } : {}), ...(kws ? { focusKeywords: kws } : {}) } } } });
-        shown.push({ title: r.title || `#${r.id}`, description, keywords: kws?.join(", ") ?? "" });
-      }
-      if (items.length) {
-        const cs = await api.post<{ id: number }>("/admin/changesets", { title: t("bulk.ai_changeset_title"), source: "plugin:ecomcx-seo", items });
-        setReview({ id: cs.id, items: shown });
-      }
-    }
-    catch (e) { notify.error((e as Error).message); } finally { setAiRow(null); if (items.length) notify.success(t("bulk.ai_done", { count: items.length })); }
+  // Điền hàng loạt trên TOÀN BỘ bài khớp bộ lọc: mỗi lô thành một changeset (core xem / áp dụng / hoàn tác được), không lưu từng dòng
+  type Shown = { title: string; description: string; keywords: string };
+  const [reviews, setReviews] = useState<Array<{ id: number; items: Shown[] }>>([]);
+  const [applying, setApplying] = useState<number | null>(null);
+  const [progress, setProgress] = useState<FillProgress | null>(null);
+  const stopping = useRef(false);
+  useEffect(() => () => { stopping.current = true; }, []);
+  async function fillRow(r: Row) {
+    const post = await api.get<Row & { content?: unknown }>(`/admin/posts/${r.id}`);
+    const text = `${post.title}\n\n${extract(post.content as any).text}`.slice(0, 6000);
+    const seo = seoOf(post);
+    const cur = { description: seo.description, keywords: seo.focusKeywords?.join(", "), ...edits[r.id]?.edit };
+    // Bài thiếu mô tả HOẶC từ khoá chính: điền cả hai; từ khoá có trước để mô tả dùng được
+    let keywords = "";
+    if (!cur.keywords) keywords = (await ai.ask("Suggest 3 to 5 SEO focus keywords for this page, in the page language. One line, comma separated, no numbering, no quotes. Most important first.", text)).trim().replace(/\n/g, ", ");
+    const kws = keywords ? [...new Set(keywords.split(",").map((x) => x.trim()).filter(Boolean))].slice(0, 5) : undefined;
+    const description = cur.description ? "" : (await ai.run("seo_description", text, SEO_AI)).trim().replace(/^["“]|["”]$/g, "");
+    if (!description && !kws) return null;
+    return {
+      item: { kind: "post.update", target: String(r.id), label: r.title || `#${r.id}`, base: aiChangeBase(post), after: { meta: { [META_KEY]: { ...seo, ...(description ? { description } : {}), ...(kws ? { focusKeywords: kws } : {}) } } } },
+      shown: { title: r.title || `#${r.id}`, description, keywords: kws?.join(", ") ?? "" },
+    };
   }
-  async function decide(apply: boolean) {
-    if (!review) return;
-    setApplying(true);
+  async function aiMissing() {
+    stopping.current = false;
+    setAiRow("all");
+    setProgress({ total: 0, done: 0, proposed: 0, failed: 0, stopped: false });
+    const query = `${API}/bulk?type=${encodeURIComponent(type)}&status=${status}&filter=${filter}&search=${encodeURIComponent(q)}`;
+    try {
+      const end = await fillAll<Row, NonNullable<Awaited<ReturnType<typeof fillRow>>>>({
+        page: async (n) => (await api.get<ListResponse>(`${query}&page=${n}`)).result,
+        needs: (r) => {
+          const s = seoOf(r);
+          const e = edits[r.id]?.edit;
+          return !(e?.description ?? s.description) || !(e?.keywords ?? s.focusKeywords?.join(", "));
+        },
+        fill: fillRow,
+        save: async (batch) => {
+          const cs = await api.post<{ id: number }>("/admin/changesets", { title: t("bulk.ai_changeset_title"), source: "plugin:ecomcx-seo", items: batch.map((x) => x.item) });
+          setReviews((all) => [...all, { id: cs.id, items: batch.map((x) => x.shown) }]);
+        },
+        progress: setProgress,
+        stopped: () => stopping.current,
+        batch: 25,
+      });
+      if (end.error) notify.error(t("bulk.ai_halted", { error: end.error }));
+      else if (end.failed) notify.error(t("bulk.ai_some_failed", { count: end.failed }));
+      if (end.proposed) notify.success(t("bulk.ai_done", { count: end.proposed }));
+      else if (!end.error && !end.failed && !end.stopped) notify.success(t("bulk.ai_nothing_missing"));
+    }
+    catch (e) { notify.error((e as Error).message); } finally { setAiRow(null); setProgress(null); }
+  }
+  async function decide(id: number, apply: boolean) {
+    setApplying(id);
     try {
       const result = await api.post<{ items?: Array<{ label: string; status: string; error?: string }> }>(
-        `/admin/changesets/${review.id}/${apply ? "apply" : "reject"}`, {});
+        `/admin/changesets/${id}/${apply ? "apply" : "reject"}`, {});
       const failures = apply ? result.items?.filter((item) => item.status === "failed") ?? [] : [];
       if (failures.length) notify.error(t("bulk.ai_apply_failed", { rows: failures.map((item) => item.label).join(", ") }));
       else notify.success(apply ? t("bulk.ai_applied") : t("bulk.ai_rejected"));
-      setReview(null); reload();
-    } catch (e) { notify.error((e as Error).message); } finally { setApplying(false); }
+      setReviews((all) => all.filter((x) => x.id !== id)); reload();
+    } catch (e) { notify.error((e as Error).message); } finally { setApplying(null); }
   }
 
   function guard(fn: () => void) {
@@ -148,17 +171,24 @@ export function BulkPage() {
     <>
       <PageHeader title={t("bulk.bulk_seo_editor")} description={t("bulk.quickly_edit_seo_titles_descriptions")}
         actions={<Button variant="primary" loading={saving} disabled={!Object.values(edits).some((draft) => !draft.conflict)} onClick={saveAll}>{dirty ? t("bulk.save_posts", { dirty }) : t("common.save_changes")}</Button>} />
-      {review && (
-        <Card title={t("bulk.ai_review_title", { count: review.items.length })}>
-          <ul style={{ margin: "0 0 12px", paddingLeft: 18 }}>
+      {progress && (
+        <Card>
+          <div role="status">{progress.total ? t("bulk.ai_progress", { done: progress.done, total: progress.total }) : t("bulk.ai_collecting")}</div>
+          <progress style={{ width: "100%" }} max={progress.total || 1} value={progress.total ? progress.done : undefined} />
+          <Button variant="secondary" onClick={() => { stopping.current = true; }}>{t("bulk.ai_stop")}</Button>
+        </Card>
+      )}
+      {reviews.map((review) => (
+        <Card key={review.id} title={t("bulk.ai_review_title", { count: review.items.length })}>
+          <ul style={{ margin: "0 0 12px", paddingLeft: 18, maxHeight: 280, overflowY: "auto" }}>
             {review.items.map((x, i) => <li key={i}><strong>{x.title}</strong>{x.keywords && <> — <em>{x.keywords}</em></>}{x.description && <>: {x.description}</>}</li>)}
           </ul>
           <FlexRow>
-            <Button variant="primary" loading={applying} onClick={() => void decide(true)}>{t("bulk.ai_apply")}</Button>
-            <Button variant="secondary" disabled={applying} onClick={() => void decide(false)}>{t("bulk.ai_reject")}</Button>
+            <Button variant="primary" loading={applying === review.id} disabled={applying !== null} onClick={() => void decide(review.id, true)}>{t("bulk.ai_apply")}</Button>
+            <Button variant="secondary" disabled={applying !== null} onClick={() => void decide(review.id, false)}>{t("bulk.ai_reject")}</Button>
           </FlexRow>
         </Card>
-      )}
+      ))}
       <Card>
         <FlexRow className="ecx-mb-12">
           <div style={{ width: 160, maxWidth: "100%" }}><Select value={type} onChange={(e) => { const v = e.target.value; guard(() => { setType(v); setPage(1); }); }}
