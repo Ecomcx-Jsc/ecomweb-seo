@@ -32,6 +32,15 @@ export function BulkPage() {
   const list = useSeoQuery<ListResponse>(`${API}/bulk?type=${encodeURIComponent(type)}&status=${status}&filter=${filter}&search=${encodeURIComponent(q)}&page=${page}`);
   const { data, reload } = list;
   const dirty = Object.keys(edits).length;
+  // ?ids=1,2 (từ danh sách bài): chỉ làm đúng các bài đã chọn
+  const idList = /^\d+(,\d+){0,99}$/.test(route.query.ids ?? "") ? route.query.ids! : "";
+  const [picked, setPicked] = useState<Row[] | null>(null);
+  const loadPicked = () => Promise.all(idList.split(",").map((id) => api.get<Row>(`/admin/posts/${id}`)))
+    .then((r) => { setPicked(r); return r; });
+  useEffect(() => {
+    setPicked(null);
+    if (idList) loadPicked().catch((e) => notify.error((e as Error).message));
+  }, [idList]);
 
   const value = (r: Row): Edit => {
     const s = seoOf(edits[r.id]?.base ?? r);
@@ -48,7 +57,7 @@ export function BulkPage() {
       setEdits((all) => all[id]?.conflict ? { ...all, [id]: { ...all[id], base, conflict: false } } : all);
     } catch (error) { notify.error((error as Error).message); }
   }
-  const rows = data?.result.items ?? [];
+  const rows = idList ? picked ?? [] : data?.result.items ?? [];
 
   // AI của core (cần quyền "ai", bật ở Cài đặt › AI): điền mô tả SEO từ nội dung bài; kết quả vào ô sửa, chỉ lưu khi bấm Lưu
   const ai = useAi();
@@ -93,7 +102,9 @@ export function BulkPage() {
     const query = `${API}/bulk?type=${encodeURIComponent(type)}&status=${status}&filter=${filter}&search=${encodeURIComponent(q)}`;
     try {
       const end = await fillAll<Row, NonNullable<Awaited<ReturnType<typeof fillRow>>>>({
-        page: async (n) => (await api.get<ListResponse>(`${query}&page=${n}`)).result,
+        page: async (n) => idList
+          ? { items: await loadPicked(), total: idList.split(",").length, page: 1, totalPages: 1 }
+          : (await api.get<ListResponse>(`${query}&page=${n}`)).result,
         needs: (r) => {
           const s = seoOf(r);
           const e = edits[r.id]?.edit;
@@ -115,6 +126,10 @@ export function BulkPage() {
     }
     catch (e) { notify.error((e as Error).message); } finally { setAiRow(null); setProgress(null); }
   }
+  const autoFilled = useRef("");
+  useEffect(() => {
+    if (idList && picked && ai.enabled && autoFilled.current !== idList) { autoFilled.current = idList; void aiMissing(); }
+  }, [idList, picked, ai.enabled]);
   async function decide(id: number, apply: boolean) {
     setApplying(id);
     try {
@@ -123,7 +138,7 @@ export function BulkPage() {
       const failures = apply ? result.items?.filter((item) => item.status === "failed") ?? [] : [];
       if (failures.length) notify.error(t("bulk.ai_apply_failed", { rows: failures.map((item) => item.label).join(", ") }));
       else notify.success(apply ? t("bulk.ai_applied") : t("bulk.ai_rejected"));
-      setReviews((all) => all.filter((x) => x.id !== id)); reload();
+      setReviews((all) => all.filter((x) => x.id !== id)); reload(); if (idList) await loadPicked();
     } catch (e) { notify.error((e as Error).message); } finally { setApplying(null); }
   }
 
@@ -202,7 +217,7 @@ export function BulkPage() {
           <div style={{ width: 220, maxWidth: "100%" }}><Input value={search} placeholder={t("bulk.search_posts")} onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") guard(() => { setQ(search); setPage(1); }); }} /></div>
         </FlexRow>
-        {!data ? <Pending q={list} /> : rows.length === 0 ? <EmptyState title={t("bulk.no_matching_posts")} /> : (
+        {idList && !picked ? <Loading /> : !data ? <Pending q={list} /> : rows.length === 0 ? <EmptyState title={t("bulk.no_matching_posts")} /> : (
           <div style={{ overflowX: "auto" }}>
             <table className="ecx-table">
               <thead><tr>
@@ -248,7 +263,7 @@ export function BulkPage() {
             </table>
           </div>
         )}
-        {data && data.result.totalPages > 1 && (
+        {!idList && data && data.result.totalPages > 1 && (
           <FlexRow justify="end" className="ecx-mt-12">
             <Button size="sm" variant="secondary" disabled={page <= 1} aria-label={t("ui.previous_page")} onClick={() => guard(() => setPage(page - 1))}>‹</Button>
             <span className="ecx-muted">{t("common.page", { page, totalPages: data.result.totalPages })}</span>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AiIcon, Button, Field, Input, navigate, notify, registerDashboardWidget, registerEditorSidebar, registerMetaBox, registerPage, registerPostListColumn, registerTermMetaBox, type MetaBoxProps, type TermMetaBoxProps, useAi, useApi, Row as FlexRow, Stack, Badge } from "@ecomcx/ecomweb-admin-sdk";
+import { AiIcon, Button, Field, Input, navigate, notify, registerDashboardWidget, registerEditorSidebar, registerMetaBox, registerPage, registerPostBulkAction, registerPostListColumn, registerPostRowAction, registerTermMetaBox, type MetaBoxProps, type TermMetaBoxProps, useAi, useApi, Row as FlexRow, Stack, Badge } from "@ecomcx/ecomweb-admin-sdk";
 import { META_KEY, type PostSeo } from "../../frontend/lib/settings";
 import { registerCoreSlots } from "./core-slots";
 import { AnalysisPage } from "./pages/analysis";
@@ -66,6 +66,11 @@ registerPostListColumn({
     );
   },
 });
+
+// Chọn bài trên danh sách rồi điền SEO còn thiếu: mở trang sửa hàng loạt đúng các bài đó (AI bật thì tự đề xuất, vẫn chờ Áp dụng)
+const fillPath = (ids: Array<number | string>) => `/ecx-seo/bulk?ids=${ids.slice(0, 100).join(",")}`;
+registerPostBulkAction({ id: "ecx-seo-fill", capability: "ecx_seo_edit", title: t("app.fill_missing_seo"), run: async (ids) => { navigate(fillPath(ids)); } });
+registerPostRowAction({ id: "ecx-seo-fill", capability: "ecx_seo_edit", title: t("app.fill_missing_seo"), onClick: (row) => navigate(fillPath([row.id])) });
 
 // ------------------------------------------------------------------ chuyên mục / thẻ
 function TermSeoBox({ meta, setMeta, term }: TermMetaBoxProps) {

@@ -10,6 +10,8 @@ test("the four wide SEO pages register with the host layout enabled", async () =
     registerMetaBox: () => {},
     registerDashboardWidget: () => {},
     registerPostListColumn: () => {},
+    registerPostRowAction: () => {},
+    registerPostBulkAction: () => {},
     registerTermMetaBox: () => {},
   };
   try {
