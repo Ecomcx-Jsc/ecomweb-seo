@@ -1,7 +1,7 @@
 {
   "name": "%plugin.name%",
   "slug": "ecomcx-seo",
-  "version": "1.10.1",
+  "version": "1.10.2",
   "author": "Ecomcx",
   "description": "%plugin.description%",
   "ai": {
